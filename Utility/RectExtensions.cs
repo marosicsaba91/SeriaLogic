@@ -1,0 +1,226 @@
+#if UNITY_EDITOR
+using UnityEngine;
+
+namespace SeriaLogic.Editor
+{
+	enum Side
+	{
+		Top,
+		Bottom,
+		Left,
+		Right
+	}
+	enum SideX
+	{
+		Left,
+		Right
+	}
+
+	static class RectExtensions
+	{
+		const float _standardVerticalSpacing = 2;
+		const float _singleLineHeight = 16;
+
+		public static Side SwitchY(this Side side) =>
+			side == Side.Top ? Side.Bottom : side == Side.Bottom ? Side.Top : side;
+
+		public static Rect Combine(this Rect self, Rect other)
+		{
+			float left = Mathf.Min(self.position.x, other.position.x);
+			float bottom = Mathf.Min(self.position.y, other.position.y);
+			float right = Mathf.Max(self.position.x + self.size.x, other.position.x + other.size.x);
+			float top = Mathf.Max(self.position.y + self.size.y, other.position.y + other.size.y);
+
+			return new Rect(left, bottom, right - left, top - bottom);
+		}
+
+		public static Rect Crop(this Rect self, Rect crop)
+		{
+			float left = Mathf.Max(self.xMin, crop.xMin);
+			float right = Mathf.Min(self.xMax, crop.xMax);
+			float bottom = Mathf.Max(self.yMin, crop.yMin);
+			float top = Mathf.Min(self.yMax, crop.yMax);
+
+			return new Rect(left, bottom, right - left, top - bottom);
+		}
+
+		public static Rect ChangeLeft(this Rect self, float newValue)
+		{
+			Rect temp = self;
+			temp.xMin = newValue;
+			return temp;
+		}
+
+		public static Rect ChangeRight(this Rect self, float newValue)
+		{
+			Rect temp = self;
+			temp.xMax = newValue;
+			return temp;
+		}
+
+		public static Rect ChangeTop(this Rect self, float newValue)
+		{
+			Rect temp = self;
+			temp.yMax = newValue;
+			return temp;
+		}
+
+		public static Rect ChangeBottom(this Rect self, float newValue)
+		{
+			Rect temp = self;
+			temp.yMin = newValue;
+			return temp;
+		}
+
+
+		public static Vector2 TopLeft(this Rect self) => new(self.xMin, self.yMax);
+
+		public static Vector2 TopRight(this Rect self) => new(self.xMax, self.yMax);
+
+		public static Vector2 BottomLeft(this Rect self) => new(self.xMin, self.yMin);
+
+		public static Vector2 BottomRight(this Rect self) => new(self.xMax, self.yMin);
+
+		public static Vector2 LeftPoint(this Rect self) => new(self.xMin, self.center.y);
+
+		public static Vector2 RightPoint(this Rect self) => new(self.xMax, self.center.y);
+
+		public static Vector2 TopPoint(this Rect self) => new(self.center.x, self.yMax);
+
+		public static Vector2 BottomPoint(this Rect self) => new(self.center.x, self.yMin);
+
+
+		public static void RemoveOneSpace(this ref Rect self, Side side = Side.Top)
+		{
+			self.RemoveSpace(_standardVerticalSpacing, side);
+		}
+
+		public static void RemoveSpace(this ref Rect self, float space, Side side = Side.Top)
+		{
+			if (side is Side.Top)
+			{
+				self.y += space;
+				self.height -= space;
+			}
+			else if (side is Side.Bottom)
+			{
+				self.height -= space;
+			}
+			else if (side is Side.Left)
+			{
+				self.x += space;
+				self.width -= space;
+			}
+			else if (side is Side.Right)
+			{
+				self.width -= space;
+			}
+		}
+
+		public static Rect SliceOutLine(this ref Rect self, Side side = Side.Top, bool addSpace = true)
+			=> self.SliceOut(_singleLineHeight, side, addSpace);
+
+		// Only works for UI where Y increases downwards
+		public static Rect SliceOut(this ref Rect self, float pixels, Side side = Side.Top, bool addSpace = true)
+			=> self.SliceOut(pixels, addSpace ? _standardVerticalSpacing : 0, side);
+
+		// Only works for spaces where Y increases upwards
+		public static Rect SliceOut_NonEditor(this ref Rect self, float pixels, Side side = Side.Top,
+			float spacing = 0) =>
+			self.SliceOut(pixels, spacing, side.SwitchY());
+
+		// Only works for UI where Y increases downwards
+		public static Rect SliceOut(this ref Rect self, float pixels, float spacing, Side side = Side.Top)
+		{
+			Rect slice = self;
+			if (side is Side.Top or Side.Bottom)
+			{
+				slice.height = pixels;
+
+				float newHeight = self.height - pixels - spacing;
+				self.height = Mathf.Max(0, newHeight);
+
+				if (side == Side.Bottom)
+				{
+					if (newHeight < 0)
+						self.y -= newHeight;
+
+					slice.y = self.yMax;
+					slice.y += spacing;
+				}
+				else
+				{
+					self.y += pixels;
+					self.y += spacing;
+				}
+			}
+			else
+			{
+				slice.width = pixels;
+				float newWidth = self.width - pixels - spacing;
+				self.width = Mathf.Max(0, newWidth);
+
+				if (side == Side.Right)
+				{
+					if (newWidth < 0)
+						self.x -= newWidth;
+
+					slice.x = self.xMax;
+					slice.x += spacing;
+				}
+				else
+				{
+					self.x += pixels;
+					self.x += spacing;
+				}
+			}
+
+			return slice;
+		}
+
+		public static Rect WithoutMargin(this Rect rect, float margin) =>
+			new(rect.position + new Vector2(margin, margin), rect.size - new Vector2(2 * margin, 2 * margin));
+
+		public static Rect WithoutMargin(this Rect rect, Vector2 margin) =>
+			new(rect.position + new Vector2(margin.x, margin.y), rect.size - new Vector2(2 * margin.x, 2 * margin.y));
+
+		// Only works for UI where Y increases downwards
+		public static Rect Shift(this Rect rect, float amount, Side side) =>
+			side switch
+			{
+				Side.Top => new Rect(rect.x, rect.y - amount, rect.width, rect.height),
+				Side.Bottom => new Rect(rect.x, rect.y + amount, rect.width, rect.height),
+				Side.Left => new Rect(rect.x - amount, rect.y, rect.width, rect.height),
+				Side.Right => new Rect(rect.x + amount, rect.y, rect.width, rect.height),
+				_ => rect
+			};
+		
+		public static Rect TrySliceOutInlineRect(this ref Rect rect,
+			object property,
+			SideX direction,
+			float relativeSize,
+			bool addSpace)
+		{
+			if (property == null)
+				return new(rect.x, rect.y, 0, rect.height);
+
+			float min = 0;
+			float max = float.PositiveInfinity;
+			if (property is IInlineDrawable inline)
+			{
+				min = inline.MinWidth();
+				max = inline.MaxWidth();
+			}
+
+			float w = rect.width;
+			if (addSpace)
+				w -= UnityEditor.EditorGUIUtility.standardVerticalSpacing;
+			w *= Mathf.Clamp01(relativeSize);
+			w = Mathf.Clamp(w, min, max);
+			Side side = direction == SideX.Left ? Side.Left : Side.Right;
+			return rect.SliceOut(w, side, addSpace);
+		}
+	}
+}
+
+#endif
