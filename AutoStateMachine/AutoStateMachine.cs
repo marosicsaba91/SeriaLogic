@@ -35,13 +35,13 @@ namespace SeriaLogic
 				state?.stateCondition?.FindAllPossibleChangeSources(_changeSourcesToListen);
 
 			foreach (IChanging source in _changeSourcesToListen)
-				source.Changed += OnEvaluateNeeded;
+				source.StateChanged += OnEvaluateNeeded;
 		}
 
 		void OnDestroy()
 		{
 			foreach (IChanging source in _changeSourcesToListen)
-				source.Changed -= OnEvaluateNeeded;
+				source.StateChanged -= OnEvaluateNeeded;
 		}
 
 		void Start()

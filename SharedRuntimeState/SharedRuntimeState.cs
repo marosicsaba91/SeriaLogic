@@ -6,12 +6,12 @@ using UnityEngine.Scripting.APIUpdating;
 namespace SeriaLogic
 {
 	[MovedFrom(true, sourceNamespace: "SeriaLogic", sourceAssembly: "Assembly-CSharp", sourceClassName: "VariableMonoBehaviour")]
-	public abstract class SharedRuntimeState<T> : MonoBehaviour, IValue<T> where T : unmanaged
+	public abstract class SharedRuntimeState<T> : MonoBehaviour, IValue<T>
 	{
 		[SerializeField] string valueName;
 		T _value;
 		public T GetValue() => _value;
-		public event Action Changed;
+		public event Action StateChanged;
 		
 		public T Value
 		{
@@ -30,10 +30,10 @@ namespace SeriaLogic
 			T oldValue = _value;
 			_value = value;
 			OnValueChanged(oldValue, _value);
-			Changed?.Invoke();
+			StateChanged?.Invoke();
 		}
 
-		public void ForceInvoke() => Changed?.Invoke();
+		public void ForceInvokeStateChange() => StateChanged?.Invoke();
 
 		protected virtual void OnValueChanged(T oldValue, T newValue) { }
 		public virtual string ToNiceString() => string.IsNullOrEmpty(valueName) ? name : valueName;

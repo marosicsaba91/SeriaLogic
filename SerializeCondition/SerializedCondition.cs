@@ -100,11 +100,11 @@ namespace SeriaLogic
 
 			foreach (IChanging changeSource in _changeSources)
 				if (!refreshedSources.Contains(changeSource))
-					changeSource.Changed -= OnAnyValueChanged;
+					changeSource.StateChanged -= OnAnyValueChanged;
 
 			foreach (IChanging changeSource in refreshedSources)
 				if (!_changeSources.Contains(changeSource))
-					changeSource.Changed += OnAnyValueChanged;
+					changeSource.StateChanged += OnAnyValueChanged;
 
 			_changeSources = refreshedSources;
 		}
@@ -187,14 +187,14 @@ namespace SeriaLogic
 			_changeSources.Remove(null);
 
 			foreach (IChanging changeSource in _changeSources)
-				changeSource.Changed += OnAnyValueChanged;
+				changeSource.StateChanged += OnAnyValueChanged;
 		}
 
 		void TryUnRegisterToAllChangeSources()
 		{
 			if (_changeSources == null || _onValueChanged != null || _switchedOn != null || _switchedOff != null) return;
 			foreach (IChanging changeSource in _changeSources)
-				changeSource.Changed -= OnAnyValueChanged;
+				changeSource.StateChanged -= OnAnyValueChanged;
 			_changeSources = null;
 		}
 

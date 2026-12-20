@@ -5,10 +5,8 @@ namespace SeriaLogic
 {
 	public interface IChanging
 	{
-		event Action Changed;
-
-		/// <summary>Raises Changed now, even if nothing changed.</summary>
-		void ForceInvoke();
+		event Action StateChanged;
+		void ForceInvokeStateChange();
 	}
 
 	public interface IChangeSourceProvider
@@ -22,7 +20,7 @@ namespace SeriaLogic
 		string ToNiceString();
 	}
 	
-	public interface IValue<T> : IChanging where T : unmanaged
+	public interface IValue<T> : IChanging
 	{
 		T Value { get; set; }
 	}
