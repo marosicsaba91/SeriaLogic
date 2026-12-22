@@ -57,12 +57,16 @@ namespace SeriaLogic
 		Action _switchedOff;
 
 		Evaluation _lastEvaluationResult;
+		bool _isResultFollowed; // The last evaluation ran while listening to the change sources
 
 		public bool HasEvaluated => _lastEvaluationResult != Evaluation.Non;
 		public bool LastEvaluationResult => _lastEvaluationResult == Evaluation.True;
 
-		/// <summary>The last evaluated value; evaluates first if that has not happened yet.</summary>
-		public bool Value => HasEvaluated ? LastEvaluationResult : Evaluate();
+		/// <summary>
+		/// The current value: the last evaluated one while something is subscribed to the changes, as it is kept up to date then.
+		/// Evaluates otherwise, or if that has not happened yet.
+		/// </summary>
+		public bool Value => HasEvaluated && _isResultFollowed ? LastEvaluationResult : Evaluate();
 
 		public List<Evaluation> endBracketsEvaluations = [];
 		public List<Evaluation> startBracketsEvaluations = [];
@@ -123,6 +127,7 @@ namespace SeriaLogic
 				_ => Evaluate_Internal()
 			};
 
+			_isResultFollowed = _changeSources != null;
 			Evaluated?.Invoke(result);
 			if (HasEvaluated && LastEvaluationResult == result) return result;
 
@@ -216,6 +221,7 @@ namespace SeriaLogic
 			foreach (IChanging changeSource in _changeSources)
 				changeSource.StateChanged -= OnAnyValueChanged;
 			_changeSources = null;
+			_isResultFollowed = false;
 		}
 
 		// -------------
