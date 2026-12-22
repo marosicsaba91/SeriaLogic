@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using MUtility;
 using Unity.Scripting.LifecycleManagement;
 using UnityEngine.Scripting.APIUpdating;
 
@@ -33,7 +32,7 @@ namespace SeriaLogic
 
 		public int EnumIndex
 		{
-			get => EnumMetadata<TEnum>.values.IndexOf(Value);
+			get => Array.IndexOf(EnumMetadata<TEnum>.values, Value);
 
 			set
 			{
@@ -76,7 +75,7 @@ namespace SeriaLogic
 
 		public int EnumIndex
 		{
-			get => EnumMetadata<TEnum>.values.IndexOf(Value);
+			get => Array.IndexOf(EnumMetadata<TEnum>.values, Value);
 
 			set
 			{

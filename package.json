@@ -9,7 +9,6 @@
     "url": "https://github.com/marosicsaba91"
   },
   "dependencies": {
-    "com.marosi.mutility": "2.0.2",
     "com.unity.ugui": "7.0.0"
   }
 }
