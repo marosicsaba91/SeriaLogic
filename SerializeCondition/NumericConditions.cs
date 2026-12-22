@@ -1,6 +1,3 @@
-using System;
-using System.Numerics;
-
 namespace SeriaLogic;
 
 public interface IFloatCondition : IParameterizedCondition<ConditionParams_Float>

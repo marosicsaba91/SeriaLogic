@@ -60,7 +60,6 @@ public enum NumericConditionOperation
 	LessThanOrEqualTo
 }
 
-
 public static class NumericConditionTypeUtil
 {
 	internal static readonly string[] shortNames = ["=", "≠", ">", "<", "≥", "≤"];
