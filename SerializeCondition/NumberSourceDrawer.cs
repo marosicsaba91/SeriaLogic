@@ -42,7 +42,7 @@ class NumberSourceDrawer : ExpressionSourceDrawer
 
 	protected override bool DrawOperation(Rect rect, SerializedProperty operation)
 	{
-		int selected = EditorGUI.Popup(rect, operation.enumValueIndex, _operationNames, GUI.skin.button);
+		int selected = EditorGUI.Popup(rect, operation.enumValueIndex, _operationNames, OperationStyle);
 		if (selected == operation.enumValueIndex) return false;
 		operation.enumValueIndex = selected;
 		return true;

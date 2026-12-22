@@ -18,7 +18,6 @@ namespace SeriaLogic.Editor
 		const float _singleLineHeight = 18f;
 		const float _spacing = 1;
 
-		const float _operationButtonWidth = 22f;
 		const float _indentSize = 14f;
 		const float _addButtonWidth = 18f;
 		const float _constantMinWidth = 70f;
@@ -36,6 +35,9 @@ namespace SeriaLogic.Editor
 
 		static GUIStyle CenteredLabelStyle =>
 			field ??= new(EditorStyles.label) { alignment = TextAnchor.MiddleCenter };
+
+		/// <summary>Without padding, as the operator buttons are as narrow as the brackets.</summary>
+		protected static GUIStyle OperationStyle => field ??= new(GUI.skin.button) { padding = new RectOffset() };
 
 		static GUIStyle SmallButtonsStyle => field ??= new(GUI.skin.button) { fontSize = 10 };
 
@@ -288,7 +290,7 @@ namespace SeriaLogic.Editor
 					}
 				}
 
-				Rect operationRect = rect.SliceOut(_operationButtonWidth, Side.Right, addSpace: false);
+				Rect operationRect = rect.SliceOut(_indentSize, Side.Right, addSpace: false);
 				Rect endBracketRect = rect.SliceOut(endBracketsWidth, Side.Right);
 
 				if (!isLast && DrawOperation(operationRect, operationProp))
