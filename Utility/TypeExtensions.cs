@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 
 namespace SeriaLogic
@@ -21,5 +22,10 @@ namespace SeriaLogic
 			string args = string.Join(", ", arguments.Select(NiceTypeName));
 			return $"{name}<{args}>";
 		}
+
+		/// <summary>The T of each definition&lt;T&gt; interface the type implements.</summary>
+		public static IEnumerable<Type> GenericArgumentsOf(this Type type, Type definition) => type.GetInterfaces()
+			.Where(i => i.IsGenericType && i.GetGenericTypeDefinition() == definition)
+			.Select(i => i.GetGenericArguments()[0]);
 	}
 }

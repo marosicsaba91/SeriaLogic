@@ -206,7 +206,7 @@ namespace SeriaLogic.Editor
 
 			float min = 0;
 			float max = float.PositiveInfinity;
-			if (property is IConditionParams inline)
+			if (property is IExpressionParams inline)
 			{
 				min = inline.MinWidth();
 				max = inline.MaxWidth();
