@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 using UnityEditor;
@@ -15,17 +16,6 @@ namespace SeriaLogic.Editor
 	partial class BoolSourceDrawer : PropertyDrawer
 	{
 		[AutoStaticsCleanup] static GUIContent _evaluationIcon;
-		static GUIContent _evaluatedTrueIcon;
-		static GUIContent _evaluatedFalseIcon;
-
-		static GUIContent _evaluationFullContent;
-		static GUIContent _evaluatedTrueFullContent;
-		static GUIContent _evaluatedFalseFullContent;
-
-		static GUIContent _expandContent;
-
-		static GUIStyle _centeredLabelStyle;
-		static GUIStyle _smallButtonStyle;
 
 		static readonly Color _errorRed = new(1f, 0.3f, 0.3f);
 		static readonly Color _evaluatedFalseRed = new(1f, 0.7f, 0.6f);
@@ -72,24 +62,24 @@ namespace SeriaLogic.Editor
 		}
 
 		static GUIStyle CenteredLabelStyle =>
-			_centeredLabelStyle ??= new(EditorStyles.label) { alignment = TextAnchor.MiddleCenter };
+			field ??= new(EditorStyles.label) { alignment = TextAnchor.MiddleCenter };
 
-		static GUIStyle SmallButtonsStyle => _smallButtonStyle ??= new(GUI.skin.button) { fontSize = 10 };
+		static GUIStyle SmallButtonsStyle => field ??= new(GUI.skin.button) { fontSize = 10 };
 
 		static GUIContent EvaluationIcon => _evaluationIcon ??= new("▶︎", null, "Evaluate condition.");
-		static GUIContent EvaluatedTrueIcon => _evaluatedTrueIcon ??= new("✔", null, "Evaluated to TRUE.");
-		static GUIContent EvaluatedFalseIcon => _evaluatedFalseIcon ??= new("❌", null, "Evaluated to FALSE.");
+		static GUIContent EvaluatedTrueIcon => field ??= new("✔", null, "Evaluated to TRUE.");
+		static GUIContent EvaluatedFalseIcon => field ??= new("❌", null, "Evaluated to FALSE.");
 
 		static GUIContent EvaluationFullContent =>
-			_evaluationFullContent ??= new("▶︎ Not evaluated", null, "Click to evaluate.");
+			field ??= new("▶︎ Not evaluated", null, "Click to evaluate.");
 
 		static GUIContent EvaluatedTrueFullContent =>
-			_evaluatedTrueFullContent ??= new("✔ Evaluated to TRUE", null, "Click to remove result.");
+			field ??= new("✔ Evaluated to TRUE", null, "Click to remove result.");
 
 		static GUIContent EvaluatedFalseFullContent =>
-			_evaluatedFalseFullContent ??= new("❌ Evaluated to FALSE", null, "Click to remove result.");
+			field ??= new("❌ Evaluated to FALSE", null, "Click to remove result.");
 
-		static GUIContent ExpandContent => _expandContent ??= new("+", null, "Expand to add complex condition.");
+		static GUIContent ExpandContent => field ??= new("+", null, "Expand to add complex condition.");
 
 		public override void OnGUI(Rect position, SerializedProperty property, GUIContent label)
 		{
@@ -424,7 +414,7 @@ namespace SeriaLogic.Editor
 			else if (hasParamData && paramDataProp.managedReferenceValue != null)
 			{
 				EditorGUI.BeginChangeCheck();
-				paramDataProp.TryDrawInline(parametersRect);
+				TryDrawInline(paramDataProp, parametersRect);
 				if (EditorGUI.EndChangeCheck())
 				{
 					_clearData = true;
@@ -433,6 +423,49 @@ namespace SeriaLogic.Editor
 			}
 		}
 
+		void TryDrawInline(SerializedProperty property, Rect rect)
+		{
+			if (property == null) return;
+			object managedObj = property.managedReferenceValue;
+			if (managedObj == null)
+			{
+				EditorGUI.PropertyField(rect, property, GUIContent.none);
+				return;
+			}
+			if (managedObj is IConditionParams id)
+			{
+				Object targetObject = property.serializedObject?.targetObject;
+				if (targetObject != null)
+					Undo.RecordObject(targetObject, "Edit inline parameter data");
+
+				EditorGUI.BeginChangeCheck();
+				id.Draw(rect);
+				if (EditorGUI.EndChangeCheck())
+				{
+					property.managedReferenceValue = managedObj;
+					property.serializedObject?.ApplyModifiedProperties();
+					if (targetObject != null)
+					{
+						EditorUtility.SetDirty(targetObject);
+						if (PrefabUtility.IsPartOfPrefabInstance(targetObject))
+							PrefabUtility.RecordPrefabInstancePropertyModifications(targetObject);
+					}
+				}
+				return;
+			}
+
+			Type paramType = managedObj.GetType();
+			FieldInfo[] allFields = paramType.GetFields(BindingFlags.Public | BindingFlags.Instance);
+			float spacing = EditorGUIUtility.standardVerticalSpacing;
+			float fieldWidth = (rect.width - (allFields.Length - 1) * spacing) / allFields.Length;
+			foreach (FieldInfo field in allFields)
+			{
+				SerializedProperty prop = property.FindPropertyRelative(field.Name);
+				EditorGUI.PropertyField(rect.SliceOut(fieldWidth, Side.Left), prop, GUIContent.none);
+			}
+		}
+
+		
 		static void ApplyAndMarkDirty(SerializedObject serializedObject)
 		{
 			if (serializedObject == null) return;

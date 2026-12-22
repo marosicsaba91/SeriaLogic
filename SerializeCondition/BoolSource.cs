@@ -147,7 +147,6 @@ namespace SeriaLogic
 			return result;
 		}
 
-
 		void OnAnyValueChanged() => Evaluate();
 
 		/// <summary>Raised with the new value when it changes.</summary>
@@ -179,7 +178,6 @@ namespace SeriaLogic
 				TryUnRegisterToAllChangeSources();
 			}
 		}
-
 
 		public event Action SwitchedOn
 		{

@@ -8,6 +8,6 @@ namespace SeriaLogic
 		public bool Evaluate(object source);
 		public void Draw(Rect rect);
 		public float MaxWidth() => 100;
-		public float MinWidth() => 70;
+		public float MinWidth() => 80;
 	}
 }
