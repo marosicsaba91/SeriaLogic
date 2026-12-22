@@ -105,7 +105,7 @@ namespace SeriaLogic.Editor
 		/// <summary>Whether a field of the interface takes the type: it implements it, or a state conversion or automatic condition covers it.</summary>
 		internal static bool Fits(Type interfaceType, Type type) =>
 			StateConversion.Accepted(interfaceType).Any(t => t.IsAssignableFrom(type)) ||
-			interfaceType == typeof(IParameterizedCondition) && SerializedConditionDrawer.ExtractParameterType(type) != null;
+			interfaceType == typeof(IParameterizedCondition) && BoolSourceDrawer.ExtractParameterType(type) != null;
 
 		static Type ResolveInterfaceType(Type type)
 		{

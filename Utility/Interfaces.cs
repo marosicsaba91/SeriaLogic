@@ -3,17 +3,17 @@ using System.Collections.Generic;
 
 namespace SeriaLogic
 {
-	public interface IChanging : IChangeSourceProvider
+	public interface IChanging : IChangingObjectProvider
 	{
 		event Action StateChanged;
 		void ForceInvokeStateChange();
 
-		void IChangeSourceProvider.GetChangeSources(HashSet<IChanging> changeSources) => changeSources.Add(this);
+		void IChangingObjectProvider.CollectChangingObjects(HashSet<IChanging> changingObjects) => changingObjects.Add(this);
 	}
 
-	public interface IChangeSourceProvider
+	public interface IChangingObjectProvider
 	{
-		void GetChangeSources(HashSet<IChanging> changeSources);
+		void CollectChangingObjects(HashSet<IChanging> changingObjects);
 	}
 
 	public interface IToNiceString

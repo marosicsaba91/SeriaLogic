@@ -11,8 +11,8 @@ using Object = UnityEngine.Object;
 namespace SeriaLogic.Editor
 {
 	[NoAutoStaticsCleanup]
-	[CustomPropertyDrawer(typeof(SerializedCondition))]
-	partial class SerializedConditionDrawer : PropertyDrawer
+	[CustomPropertyDrawer(typeof(BoolSource))]
+	partial class BoolSourceDrawer : PropertyDrawer
 	{
 		[AutoStaticsCleanup] static GUIContent _evaluationIcon;
 		static GUIContent _evaluatedTrueIcon;
@@ -39,7 +39,7 @@ namespace SeriaLogic.Editor
 		const float _addButtonWidth = 18f;
 		const float _evaluateButtonWidth = 24f;
 
-		SerializedCondition _serializedCondition;
+		BoolSource _boolSource;
 		ReorderableList _conditionsList;
 		SerializedProperty _conditionsProperty;
 		string _conditionsPath;
@@ -50,10 +50,10 @@ namespace SeriaLogic.Editor
 		int _endBracketIndex;
 
 		Color GetStartBracketColor(Color defaultColor) => GetBracketColor(defaultColor, ref _startBracketIndex,
-			_serializedCondition.startBracketsEvaluations);
+			_boolSource.startBracketsEvaluations);
 
 		Color GetEndBracketColor(Color defaultColor) => GetBracketColor(defaultColor, ref _endBracketIndex,
-			_serializedCondition.endBracketsEvaluations);
+			_boolSource.endBracketsEvaluations);
 
 		static Color GetBracketColor(Color defaultColor, ref int index, List<Evaluation> evaluations)
 		{
@@ -94,11 +94,11 @@ namespace SeriaLogic.Editor
 			if (property?.serializedObject == null || property.serializedObject.targetObject == null)
 				return;
 
-			_serializedCondition = property.GetObjectOfProperty() as SerializedCondition;
+			_boolSource = property.GetObjectOfProperty() as BoolSource;
 			_endBracketIndex = 0;
 			EditorGUI.BeginProperty(position, label, property);
 
-			_conditionsProperty = property.FindPropertyRelative(nameof(SerializedCondition.conditions));
+			_conditionsProperty = property.FindPropertyRelative(nameof(BoolSource.conditions));
 			EnsureAtLeastOneCondition(_conditionsProperty);
 
 			if (label != null && label != GUIContent.none && !string.IsNullOrEmpty(label.text) &&
@@ -111,7 +111,7 @@ namespace SeriaLogic.Editor
 				Rect addButtonRect = position.SliceOut(_addButtonWidth, Side.Right);
 				Rect evaluateButtonRect = position.SliceOut(_evaluateButtonWidth, Side.Right);
 				Rect elementRect = position;
-				DrawEvaluateButton(_serializedCondition, evaluateButtonRect, thin: true);
+				DrawEvaluateButton(_boolSource, evaluateButtonRect, thin: true);
 				DrawConditionElement(elementRect, 0, false, false);
 				if (GUI.Button(addButtonRect, ExpandContent, EditorStyles.miniButton))
 				{
@@ -133,7 +133,7 @@ namespace SeriaLogic.Editor
 
 
 				if (_clearData)
-					_serializedCondition?.ClearEvaluationData();
+					_boolSource?.ClearEvaluationData();
 			}
 			else
 			{
@@ -145,7 +145,7 @@ namespace SeriaLogic.Editor
 
 				Rect evaluateButtonRect =
 					headerRect.SliceOut(120, Side.Right); // Skip space for add button to keep it aligned
-				DrawEvaluateButton(_serializedCondition, evaluateButtonRect, thin: false);
+				DrawEvaluateButton(_boolSource, evaluateButtonRect, thin: false);
 				EditorGUI.LabelField(headerRect, $"{_conditionsProperty.arraySize} inner conditions");
 
 				position.y += _singleLineHeight;
@@ -166,7 +166,7 @@ namespace SeriaLogic.Editor
 			if (_clearData)
 			{
 				ApplyAndMarkDirty(property.serializedObject);
-				_serializedCondition?.NotifyDefinitionChanged();
+				_boolSource?.NotifyDefinitionChanged();
 			}
 		}
 
@@ -250,7 +250,7 @@ namespace SeriaLogic.Editor
 			rect = new(rect.x, rect.y - 1, rect.width, rect.height - (isLast ? 0 : _spacing));
 
 			SerializedProperty element = _conditionsProperty.GetArrayElementAtIndex(index);
-			SerializedConditionItem conditionItem = _serializedCondition.conditions[index];
+			SerializedConditionItem conditionItem = _boolSource.conditions[index];
 			SerializedProperty conditionProviderProp =
 				element.FindPropertyRelative(nameof(SerializedConditionItem.conditionProvider));
 			SerializedProperty paramDataProp =
@@ -481,7 +481,7 @@ namespace SeriaLogic.Editor
 
 		public override float GetPropertyHeight(SerializedProperty property, GUIContent label)
 		{
-			_conditionsProperty = property.FindPropertyRelative(nameof(SerializedCondition.conditions));
+			_conditionsProperty = property.FindPropertyRelative(nameof(BoolSource.conditions));
 			EnsureAtLeastOneCondition(_conditionsProperty);
 			if (_conditionsProperty.arraySize <= 1) return _singleLineHeight;
 			if (!property.isExpanded) return _singleLineHeight;
@@ -489,7 +489,7 @@ namespace SeriaLogic.Editor
 			return _singleLineHeight + (_conditionsList?.GetHeight() ?? 0);
 		}
 
-		void DrawEvaluateButton(SerializedCondition condition, Rect rect, bool thin)
+		void DrawEvaluateButton(BoolSource condition, Rect rect, bool thin)
 		{
 			if (_conditionsProperty == null || _conditionsProperty.arraySize == 0)
 				return;

@@ -8,7 +8,7 @@ namespace SeriaLogic
 	public class AutoState
 	{
 		public string stateName = "State";
-		public SerializedCondition stateCondition;
+		public BoolSource stateCondition;
 	}
 
 	public enum StateEvaluationMode

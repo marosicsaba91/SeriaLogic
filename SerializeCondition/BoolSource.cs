@@ -39,14 +39,15 @@ namespace SeriaLogic
 	}
 
 	[Serializable]
-	[MovedFrom(true, sourceNamespace: "SeriaLogic", sourceAssembly: "SeriaLogic", sourceClassName: "SCondition")]
-	public partial class SerializedCondition
+	[MovedFrom(true, sourceNamespace: "SeriaLogic", sourceAssembly: "SeriaLogic", sourceClassName: "SerializedCondition")]
+	public partial class BoolSource
 	{
 		public SerializedConditionItem[] conditions = [];
 		HashSet<IChanging> _changeSources = null;
 
 		public event Action<bool> Evaluated;
-		Action<bool> _onValueChanged;
+		Action<bool> _onValueChangedTo;
+		Action _onValueChanged;
 		Action _switchedOn;
 		Action _switchedOff;
 
@@ -54,6 +55,9 @@ namespace SeriaLogic
 
 		public bool HasEvaluated => _lastEvaluationResult != Evaluation.Non;
 		public bool LastEvaluationResult => _lastEvaluationResult == Evaluation.True;
+
+		/// <summary>The last evaluated value; evaluates first if that has not happened yet.</summary>
+		public bool Value => HasEvaluated ? LastEvaluationResult : Evaluate();
 
 		public List<Evaluation> endBracketsEvaluations = [];
 		public List<Evaluation> startBracketsEvaluations = [];
@@ -74,8 +78,8 @@ namespace SeriaLogic
 			if (conditions == null || changeSourcesToListen == null) return;
 
 			foreach (SerializedConditionItem condition in conditions)
-				if (condition?.conditionProvider != null && condition.conditionProvider is IChangeSourceProvider provider)
-					provider.GetChangeSources(changeSourcesToListen);
+				if (condition?.conditionProvider != null && condition.conditionProvider is IChangingObjectProvider provider)
+					provider.CollectChangingObjects(changeSourcesToListen);
 		}
 
 		public void NotifyDefinitionChanged()
@@ -118,7 +122,8 @@ namespace SeriaLogic
 			if (HasEvaluated && LastEvaluationResult == result) return result;
 
 			_lastEvaluationResult = result ? Evaluation.True : Evaluation.False;
-			_onValueChanged?.Invoke(result);
+			_onValueChangedTo?.Invoke(result);
+			_onValueChanged?.Invoke();
 			if (result)
 				_switchedOn?.Invoke();
 			else
@@ -130,7 +135,23 @@ namespace SeriaLogic
 
 		void OnAnyValueChanged() => Evaluate();
 
-		public event Action<bool> ValueChanged
+		/// <summary>Raised with the new value when it changes.</summary>
+		public event Action<bool> ValueChangedTo
+		{
+			add
+			{
+				TryRegisterToAllChangeSources();
+				_onValueChangedTo += value;
+			}
+			remove
+			{
+				_onValueChangedTo -= value;
+				TryUnRegisterToAllChangeSources();
+			}
+		}
+
+		/// <summary>Raised when the value changes, right after <see cref="ValueChangedTo"/>.</summary>
+		public event Action ValueChanged
 		{
 			add
 			{
@@ -186,7 +207,7 @@ namespace SeriaLogic
 
 		void TryUnRegisterToAllChangeSources()
 		{
-			if (_changeSources == null || _onValueChanged != null || _switchedOn != null || _switchedOff != null) return;
+			if (_changeSources == null || _onValueChangedTo != null || _onValueChanged != null || _switchedOn != null || _switchedOff != null) return;
 			foreach (IChanging changeSource in _changeSources)
 				changeSource.StateChanged -= OnAnyValueChanged;
 			_changeSources = null;
