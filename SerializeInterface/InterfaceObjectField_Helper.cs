@@ -1,6 +1,7 @@
 #if UNITY_EDITOR
 
 using System;
+using System.Linq;
 using Unity.Scripting.LifecycleManagement;
 using UnityEditor;
 using UnityEditor.IMGUI.Controls;
@@ -77,8 +78,10 @@ namespace SeriaLogic.Editor
 				{
 					string objName = newValue.name;
 					if (newValue is GameObject gameObject)
-						newValue = gameObject.GetComponent(resolvedInterfaceType);
-					else if (!resolvedInterfaceType.IsAssignableFrom(newValue.GetType()))
+						newValue = gameObject.GetComponent(resolvedInterfaceType) is { } exact && exact
+							? exact
+							: gameObject.GetComponents<Component>().FirstOrDefault(c => c && Fits(resolvedInterfaceType, c.GetType()));
+					else if (!Fits(resolvedInterfaceType, newValue.GetType()))
 						newValue = null;
 
 					if (newValue == null)
@@ -98,6 +101,11 @@ namespace SeriaLogic.Editor
 
 			return currentValue;
 		}
+
+		/// <summary>Whether a field of the interface takes the type: it implements it, or a state conversion or automatic condition covers it.</summary>
+		internal static bool Fits(Type interfaceType, Type type) =>
+			StateConversion.Accepted(interfaceType).Any(t => t.IsAssignableFrom(type)) ||
+			interfaceType == typeof(IParameterizedCondition) && SerializedConditionDrawer.ExtractParameterType(type) != null;
 
 		static Type ResolveInterfaceType(Type type)
 		{

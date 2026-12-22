@@ -8,11 +8,9 @@ namespace SeriaLogic
 {
 	[NoAutoStaticsCleanup]
 	[MovedFrom(true, sourceNamespace: "SeriaLogic", sourceAssembly: "Assembly-CSharp", sourceClassName: "EnumVariableMb")]
-	public abstract class SharedRuntimeState_Enum<TEnum> : SharedRuntimeState<TEnum>, IValue<int>, IValue<float>, IEnumCondition<TEnum>, IEnum
+	public abstract class SharedRuntimeState_Enum<TEnum> : SharedRuntimeState<TEnum>, IValue<int>, IValue<float>, IEnum
 		where TEnum : unmanaged, Enum
 	{
-		public TEnum ParameterizedConditionState => Value;
-
 		public int IntValue
 		{
 			get => Convert.ToInt32(Value);
@@ -53,11 +51,9 @@ namespace SeriaLogic
 
 	[NoAutoStaticsCleanup]
 	[MovedFrom(true, sourceNamespace: "SeriaLogic", sourceAssembly: "Assembly-CSharp", sourceClassName: "EnumVariableSo")]
-	public abstract class SharedRuntimeGlobalState_Enum<TEnum> : SharedRuntimeGlobalState<TEnum>, IValue<int>, IValue<float>, IEnumCondition<TEnum>, IEnum
+	public abstract class SharedRuntimeGlobalState_Enum<TEnum> : SharedRuntimeGlobalState<TEnum>, IValue<int>, IValue<float>, IEnum
 		where TEnum : unmanaged, Enum
 	{
-		public TEnum ParameterizedConditionState => Value;
-
 		public int IntValue
 		{
 			get => Convert.ToInt32(Value);

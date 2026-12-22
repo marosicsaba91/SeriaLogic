@@ -29,11 +29,7 @@ namespace SeriaLogic
 
 		public TInterface Interface
 		{
-			get => underlyingValue switch
-			{
-				TInterface @interface => @interface,
-				_ => null
-			};
+			get => StateConversion.As<TInterface>(underlyingValue);
 
 			set => underlyingValue = value switch
 			{

@@ -5,9 +5,11 @@ namespace SeriaLogic;
 
 [Serializable]
 [MovedFrom(true, sourceClassName: "BoolParameterCondition")]
-public struct ConditionParams_Bool : IConditionParams
+public struct ConditionParams_Bool : IStateConditionParams
 {
 	public bool isNegated;
+
+	public bool EvaluateState(object state) => StateConversion.As<IValue<bool>>(state) is { } s && s.Value != isNegated;
 
 	public void Draw(Rect rect)
 	{

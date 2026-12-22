@@ -28,13 +28,10 @@ namespace SeriaLogic
 
 		public bool Evaluate()
 		{
-			if (conditionProvider == null || conditionProvider is not IParameterizedCondition parameterizedCondition)
-			{
-				LastEvaluationResult = Evaluation.False;
-				return false;
-			}
-
-			bool evaluation = parameterizedCondition.Evaluate(parameterizedData);
+			// A provider's own condition wins; any other int, float, bool or enum state is evaluated by the params.
+			bool evaluation = conditionProvider != null && (conditionProvider is IParameterizedCondition own
+				? own.Evaluate(parameterizedData)
+				: parameterizedData is IStateConditionParams stateParams && stateParams.EvaluateState(conditionProvider));
 			LastEvaluationResult = evaluation ? Evaluation.True : Evaluation.False;
 
 			return evaluation;

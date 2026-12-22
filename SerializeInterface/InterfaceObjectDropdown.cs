@@ -158,9 +158,9 @@ namespace SeriaLogic.Editor
 			}
 			else
 			{
-				types = TypeCache.GetTypesDerivedFrom(interfaceType)
+				types = TypeCache.GetTypesDerivedFrom(baseType)
 					.Where(type => !type.IsAbstract && !type.IsInterface)
-					.Where(baseType.IsAssignableFrom)
+					.Where(type => InterfaceObjectField_Helper.Fits(interfaceType, type))
 					.ToList();
 			}
 

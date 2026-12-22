@@ -435,7 +435,6 @@ namespace SeriaLogic.Editor
 				return;
 			}
 
-			// Extract the parameter type from IParameterizedCondition<T>
 			Type parameterType = ExtractParameterType(provider.GetType());
 			if (parameterType == null)
 			{
@@ -462,42 +461,22 @@ namespace SeriaLogic.Editor
 			}
 		}
 
-		static Type ExtractParameterType(Type providerType)
+		/// <summary>The params of the type's own IParameterizedCondition&lt;T&gt;, else those of its state type (enum, float, int, bool in this order), or null.</summary>
+		internal static Type ExtractParameterType(Type providerType)
 		{
-			// Find IParameterizedCondition<T> and extract T
-			Type parameterizedInterface = providerType.GetInterfaces()
-				.FirstOrDefault(i => i.IsGenericType &&
-									 i.GetGenericTypeDefinition() == typeof(IParameterizedCondition<>));
+			Type[] interfaces = providerType.GetInterfaces();
+			Type own = GenericArguments(typeof(IParameterizedCondition<>)).FirstOrDefault();
+			if (own != null) return own;
 
-			if (parameterizedInterface != null)
-			{
-				Type[] typeArgs = parameterizedInterface.GetGenericArguments();
-				if (typeArgs.Length > 0)
-				{
-					return typeArgs[0];
-				}
-			}
+			Type[] states = GenericArguments(typeof(IValue<>)).ToArray();
+			if (states.FirstOrDefault(t => t.IsEnum) is { } enumType) return typeof(EnumCondition<>).MakeGenericType(enumType);
+			if (states.Contains(typeof(float))) return typeof(ConditionParams_Float);
+			if (states.Contains(typeof(int))) return typeof(ConditionParams_Int);
+			return states.Contains(typeof(bool)) ? typeof(ConditionParams_Bool) : null;
 
-			return null;
-		}
-
-		static bool IsImplementingIParameterizedCondition(Object obj, out Object implementor)
-		{
-			implementor = obj;
-			if (obj == null) return false;
-
-			if (obj is GameObject gameObject)
-			{
-				if (gameObject.TryGetComponent(out IParameterizedCondition conditionMonoBehaviour))
-				{
-					implementor = conditionMonoBehaviour as Object;
-					return true;
-				}
-
-				return false;
-			}
-
-			return obj is IParameterizedCondition;
+			IEnumerable<Type> GenericArguments(Type definition) => interfaces
+				.Where(i => i.IsGenericType && i.GetGenericTypeDefinition() == definition)
+				.Select(i => i.GetGenericArguments()[0]);
 		}
 
 		public override float GetPropertyHeight(SerializedProperty property, GUIContent label)

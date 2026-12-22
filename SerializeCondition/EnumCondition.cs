@@ -16,7 +16,7 @@ namespace SeriaLogic
 	
 	[NoAutoStaticsCleanup]
 	[Serializable]
-	public class EnumCondition<TEnum> : IConditionParams where TEnum : Enum
+	public class EnumCondition<TEnum> : IStateConditionParams where TEnum : Enum
 	{
 		public TEnum state;
 		public bool isNegated;
@@ -81,6 +81,7 @@ namespace SeriaLogic
 		public float MinWidth() => 70;
 
 		public bool Evaluate(TEnum state) => Equals(state, this.state) != isNegated;
+		public bool EvaluateState(object state) => state is IValue<TEnum> s && Evaluate(s.Value);
 	}
 
 }

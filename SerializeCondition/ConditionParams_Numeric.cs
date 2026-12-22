@@ -11,10 +11,13 @@ namespace SeriaLogic;
 
 [Serializable]
 [MovedFrom(true, sourceClassName: "FloatCondition")]
-public struct ConditionParams_Float : IConditionParams
+public struct ConditionParams_Float : IStateConditionParams
 {
 	public NumericConditionOperation conditionType;
 	public float valueToCompareTo;
+
+	public bool Evaluate(float value) => conditionType.Execute(value, valueToCompareTo);
+	public bool EvaluateState(object state) => StateConversion.As<IValue<float>>(state) is { } s && Evaluate(s.Value);
 
 	public void Draw(Rect rect)
 	{
@@ -31,11 +34,14 @@ public struct ConditionParams_Float : IConditionParams
 
 [Serializable]
 [MovedFrom(true, sourceClassName: "IntCondition")]
-public struct ConditionParams_Int : IConditionParams
+public struct ConditionParams_Int : IStateConditionParams
 {
 	public NumericConditionOperation conditionType;
 
 	public int valueToCompareTo;
+
+	public bool Evaluate(int value) => conditionType.Execute(value, valueToCompareTo);
+	public bool EvaluateState(object state) => StateConversion.As<IValue<int>>(state) is { } s && Evaluate(s.Value);
 
 	public void Draw(Rect rect)
 	{
