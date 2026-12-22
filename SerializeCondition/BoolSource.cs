@@ -30,13 +30,18 @@ namespace SeriaLogic
 
 		public bool Evaluate()
 		{
-			// Without a provider the condition is a constant. A provider's own condition wins; any other int, float, bool or
-			// enum state is evaluated by the params.
-			bool evaluation = conditionProvider == null
-				? constantValue
-				: conditionProvider is IParameterizedCondition own
-					? own.Evaluate(parameterizedData)
-					: parameterizedData is IStateConditionParams stateParams && stateParams.EvaluateState(conditionProvider);
+			// Without a provider the condition is a constant.
+			bool evaluation;
+			if (conditionProvider == null)
+				evaluation = constantValue;
+			else if (parameterizedData is IConditionParams conditionParams)
+				evaluation = conditionParams.Evaluate(conditionProvider);
+			else
+			{
+				Debug.LogError($"The condition on {conditionProvider.name} has no params to evaluate it.", conditionProvider);
+				evaluation = false;
+			}
+
 			LastEvaluationResult = evaluation ? Evaluation.True : Evaluation.False;
 
 			return evaluation;

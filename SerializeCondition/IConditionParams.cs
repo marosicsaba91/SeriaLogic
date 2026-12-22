@@ -2,16 +2,12 @@ using UnityEngine;
 
 namespace SeriaLogic
 {
+	/// <summary>The settings of one BoolSource row. They evaluate the object assigned to the row.</summary>
 	public interface IConditionParams
 	{
+		public bool Evaluate(object source);
 		public void Draw(Rect rect);
 		public float MaxWidth() => 100;
 		public float MinWidth() => 70;
-	}
-
-	/// <summary>Params that evaluate a state themselves, so an int, float, bool or enum state needs no IParameterizedCondition.</summary>
-	public interface IStateConditionParams : IConditionParams
-	{
-		public bool EvaluateState(object state);
 	}
 }

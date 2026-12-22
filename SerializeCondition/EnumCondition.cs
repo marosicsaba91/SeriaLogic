@@ -10,14 +10,12 @@ namespace SeriaLogic
 {
 	public interface IEnumCondition<TEnum> : IParameterizedCondition<EnumCondition<TEnum>> where TEnum : Enum
 	{
-		bool IParameterizedCondition<EnumCondition<TEnum>>.EvaluateCondition(EnumCondition<TEnum> parameters) => parameters.Evaluate(ParameterizedConditionState);
-
 		TEnum ParameterizedConditionState { get; }
 	}
 	
 	[NoAutoStaticsCleanup]
 	[Serializable]
-	public class EnumCondition<TEnum> : IStateConditionParams where TEnum : Enum
+	public class EnumCondition<TEnum> : IConditionParams where TEnum : Enum
 	{
 		public TEnum state;
 		public bool isNegated;
@@ -82,7 +80,12 @@ namespace SeriaLogic
 		public float MinWidth() => 70;
 
 		public bool Evaluate(TEnum state) => EqualityComparer<TEnum>.Default.Equals(state, this.state) != isNegated;
-		public bool EvaluateState(object state) => state is IValue<TEnum> s && Evaluate(s.Value);
+		public bool Evaluate(object source) => source switch
+		{
+			IEnumCondition<TEnum> condition => Evaluate(condition.ParameterizedConditionState),
+			IValue<TEnum> value => Evaluate(value.Value),
+			_ => false
+		};
 	}
 
 }

@@ -1,28 +1,11 @@
-using System;
-using UnityEngine;
-
 namespace SeriaLogic
 {
-	public interface IParameterizedCondition
-	{
-		public Type ParameterType { get; }
-		public bool Evaluate(object parameters);
-	}
+	public interface IParameterizedCondition : IChangingObjectProvider { }
 
-	public interface IParameterizedCondition<in T> : IParameterizedCondition
-	{
-		Type IParameterizedCondition.ParameterType => typeof(T);
-
-		bool IParameterizedCondition.Evaluate(object o)
-		{
-			if (o == null || o.GetType() != typeof(T))
-			{
-				Debug.LogError($"Invalid parameter type: expected {typeof(T).FullName}, got {o?.GetType().Name ?? "null"}");
-				return false;
-			}
-			return EvaluateCondition((T)o);
-		}
-
-		public bool EvaluateCondition(T parameters);
-	}
+	/// <summary>
+	/// Declares the params that evaluate the object in a BoolSource row. An int, float, bool or enum state needs no
+	/// declaration: it has its built-in params.
+	/// </summary>
+	public interface IParameterizedCondition<TConditionParams> : IParameterizedCondition
+		where TConditionParams : IConditionParams { }
 }
