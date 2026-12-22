@@ -5,7 +5,7 @@ namespace SeriaLogic;
 
 [Serializable]
 [MovedFrom(true, sourceClassName: "BoolParameterCondition")]
-public struct ConditionParams_Bool : IStateConditionParams
+public class ConditionParams_Bool : IStateConditionParams
 {
 	public bool isNegated;
 

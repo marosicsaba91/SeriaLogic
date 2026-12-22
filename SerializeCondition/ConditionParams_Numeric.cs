@@ -11,7 +11,7 @@ namespace SeriaLogic;
 
 [Serializable]
 [MovedFrom(true, sourceClassName: "FloatCondition")]
-public struct ConditionParams_Float : IStateConditionParams
+public class ConditionParams_Float : IStateConditionParams
 {
 	public NumericConditionOperation conditionType;
 	public float valueToCompareTo;
@@ -34,7 +34,7 @@ public struct ConditionParams_Float : IStateConditionParams
 
 [Serializable]
 [MovedFrom(true, sourceClassName: "IntCondition")]
-public struct ConditionParams_Int : IStateConditionParams
+public class ConditionParams_Int : IStateConditionParams
 {
 	public NumericConditionOperation conditionType;
 

@@ -2,6 +2,7 @@
 using SeriaLogic.Editor;
 #endif
 using System;
+using System.Collections.Generic;
 using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 
@@ -80,7 +81,7 @@ namespace SeriaLogic
 		public float MaxWidth() => 100;
 		public float MinWidth() => 70;
 
-		public bool Evaluate(TEnum state) => Equals(state, this.state) != isNegated;
+		public bool Evaluate(TEnum state) => EqualityComparer<TEnum>.Default.Equals(state, this.state) != isNegated;
 		public bool EvaluateState(object state) => state is IValue<TEnum> s && Evaluate(s.Value);
 	}
 
