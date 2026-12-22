@@ -1,4 +1,5 @@
 using System;
+using System.Numerics;
 
 namespace SeriaLogic;
 
@@ -10,16 +11,7 @@ public interface IFloatCondition : IParameterizedCondition<ConditionParams_Float
 		float b = parameters.valueToCompareTo;
 		NumericConditionOperation operation = parameters.conditionType;
 
-		return operation switch
-		{
-			NumericConditionOperation.EqualTo => a == b,
-			NumericConditionOperation.NotEqualTo => a != b,
-			NumericConditionOperation.GreaterThan => a > b,
-			NumericConditionOperation.LessThan => a < b,
-			NumericConditionOperation.GreaterThanOrEqualTo => a >= b,
-			NumericConditionOperation.LessThanOrEqualTo => a <= b,
-			_ => throw new ArgumentOutOfRangeException(nameof(operation), operation, null)
-		};
+		return operation.Execute(a, b);
 	}
 
 	float ConditionValue { get; }
@@ -32,17 +24,7 @@ public interface IIntCondition : IParameterizedCondition<ConditionParams_Int>
 		int a = ConditionValue;
 		int b = parameters.valueToCompareTo;
 		NumericConditionOperation operation = parameters.conditionType;
-
-		return operation switch
-		{
-			NumericConditionOperation.EqualTo => a == b,
-			NumericConditionOperation.NotEqualTo => a != b,
-			NumericConditionOperation.GreaterThan => a > b,
-			NumericConditionOperation.LessThan => a < b,
-			NumericConditionOperation.GreaterThanOrEqualTo => a >= b,
-			NumericConditionOperation.LessThanOrEqualTo => a <= b,
-			_ => throw new ArgumentOutOfRangeException(nameof(operation), operation, null)
-		};
+		return operation.Execute(a, b);
 	}
 
 	int ConditionValue { get; }
