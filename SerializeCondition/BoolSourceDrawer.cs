@@ -38,6 +38,8 @@ namespace SeriaLogic.Editor
 		const float _indentSize = 14f;
 		const float _addButtonWidth = 18f;
 		const float _evaluateButtonWidth = 24f;
+		const float _constantMinWidth = 70f;
+		const float _constantMaxWidth = 100f;
 
 		BoolSource _boolSource;
 		ReorderableList _conditionsList;
@@ -124,6 +126,7 @@ namespace SeriaLogic.Editor
 					newElement.FindPropertyRelative(nameof(SerializedConditionItem.parameterizedData))
 							.managedReferenceValue =
 						null;
+					newElement.FindPropertyRelative(nameof(SerializedConditionItem.constantValue)).boolValue = false;
 					newElement.FindPropertyRelative(nameof(SerializedConditionItem.operation)).enumValueIndex = 0;
 					newElement.FindPropertyRelative(nameof(SerializedConditionItem.startBrackets)).intValue = 0;
 					newElement.FindPropertyRelative(nameof(SerializedConditionItem.endBrackets)).intValue = 0;
@@ -215,6 +218,7 @@ namespace SeriaLogic.Editor
 					newElement.FindPropertyRelative(nameof(SerializedConditionItem.parameterizedData))
 							.managedReferenceValue =
 						null;
+					newElement.FindPropertyRelative(nameof(SerializedConditionItem.constantValue)).boolValue = false;
 					newElement.FindPropertyRelative(nameof(SerializedConditionItem.operation)).enumValueIndex = 0;
 					newElement.FindPropertyRelative(nameof(SerializedConditionItem.startBrackets)).intValue = 0;
 					newElement.FindPropertyRelative(nameof(SerializedConditionItem.endBrackets)).intValue = 0;
@@ -255,6 +259,7 @@ namespace SeriaLogic.Editor
 				element.FindPropertyRelative(nameof(SerializedConditionItem.conditionProvider));
 			SerializedProperty paramDataProp =
 				element.FindPropertyRelative(nameof(SerializedConditionItem.parameterizedData));
+			SerializedProperty constantProp = element.FindPropertyRelative(nameof(SerializedConditionItem.constantValue));
 			SerializedProperty operationProp = element.FindPropertyRelative(nameof(SerializedConditionItem.operation));
 			SerializedProperty startBracketsProp =
 				element.FindPropertyRelative(nameof(SerializedConditionItem.startBrackets));
@@ -376,10 +381,9 @@ namespace SeriaLogic.Editor
 
 
 
-			Rect parametersRect = rect.TrySliceOutInlineRect(
-				paramDataProp.managedReferenceValue,
-				SideX.Right,
-				0.25f, true);
+			Rect parametersRect = hasProvider
+				? rect.TrySliceOutInlineRect(paramDataProp.managedReferenceValue, SideX.Right, 0.25f, true)
+				: rect.SliceOut(Mathf.Clamp(rect.width * 0.25f, _constantMinWidth, _constantMaxWidth), Side.Right);
 
 
 			Color evaluationColor = conditionItem.LastEvaluationResult == Evaluation.Non ? originalColor :
@@ -397,9 +401,27 @@ namespace SeriaLogic.Editor
 			}
 
 			else if (hasProvider)
+			{
 				SyncParameterizedData(conditionProviderProp, paramDataProp);
 
-			if (hasParamData && paramDataProp.managedReferenceValue != null)
+				// A provider that goes missing later must not leave a forgotten TRUE behind.
+				if (constantProp.boolValue)
+				{
+					constantProp.boolValue = false;
+					ApplyAndMarkDirty(_conditionsProperty.serializedObject);
+				}
+			}
+
+			if (!hasProvider)
+			{
+				if (GUI.Button(parametersRect, constantProp.boolValue ? "TRUE" : "FALSE"))
+				{
+					constantProp.boolValue = !constantProp.boolValue;
+					_clearData = true;
+					ApplyAndMarkDirty(_conditionsProperty.serializedObject);
+				}
+			}
+			else if (hasParamData && paramDataProp.managedReferenceValue != null)
 			{
 				EditorGUI.BeginChangeCheck();
 				paramDataProp.TryDrawInline(parametersRect);

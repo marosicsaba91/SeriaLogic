@@ -17,6 +17,8 @@ namespace SeriaLogic
 		public Object conditionProvider;
 		[FormerlySerializedAs("parameteredData")]
 		[SerializeReference] public object parameterizedData;
+		[Tooltip("The value of the condition while no object is assigned.")]
+		public bool constantValue;
 
 		public BooleanOperation operation;
 		public int startBrackets;
@@ -28,10 +30,13 @@ namespace SeriaLogic
 
 		public bool Evaluate()
 		{
-			// A provider's own condition wins; any other int, float, bool or enum state is evaluated by the params.
-			bool evaluation = conditionProvider != null && (conditionProvider is IParameterizedCondition own
-				? own.Evaluate(parameterizedData)
-				: parameterizedData is IStateConditionParams stateParams && stateParams.EvaluateState(conditionProvider));
+			// Without a provider the condition is a constant. A provider's own condition wins; any other int, float, bool or
+			// enum state is evaluated by the params.
+			bool evaluation = conditionProvider == null
+				? constantValue
+				: conditionProvider is IParameterizedCondition own
+					? own.Evaluate(parameterizedData)
+					: parameterizedData is IStateConditionParams stateParams && stateParams.EvaluateState(conditionProvider);
 			LastEvaluationResult = evaluation ? Evaluation.True : Evaluation.False;
 
 			return evaluation;
