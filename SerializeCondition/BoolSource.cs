@@ -104,13 +104,14 @@ namespace SeriaLogic
 		// AND and OR have the same precedence
 		protected override bool IsAppliedFirst(int leftOperatorRow, int rightOperatorRow) => true;
 
-		protected override void OnBracketClosed(int startBracketIndex, bool result)
+		protected override bool EvaluateBracket(int startBracketIndex, ReadOnlySpan<bool> values)
 		{
-			Evaluation evaluation = result ? Evaluation.True : Evaluation.False;
+			Evaluation evaluation = values[0] ? Evaluation.True : Evaluation.False;
 			endBracketsEvaluations.Add(evaluation);
 			while (startBracketsEvaluations.Count <= startBracketIndex)
 				startBracketsEvaluations.Add(Evaluation.Non);
 			startBracketsEvaluations[startBracketIndex] = evaluation;
+			return values[0];
 		}
 
 		protected override void ClearBracketResults()

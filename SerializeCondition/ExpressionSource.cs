@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 
 namespace SeriaLogic;
 
@@ -185,17 +186,24 @@ public abstract class ExpressionSource<TValue, TOperand> : ExpressionSource
 	/// <summary>Whether the operator after the left row is calculated before the one after the right row.</summary>
 	protected abstract bool IsAppliedFirst(int leftOperatorRow, int rightOperatorRow);
 
-	protected virtual void OnBracketClosed(int startBracketIndex, TOperand result) { }
+	/// <summary>Whether the operator after the row separates the values of a bracket, instead of calculating with them.</summary>
+	protected virtual bool IsSeparator(int operatorRow) => false;
+
+	/// <summary>The result of a bracket: its first value, unless it does something with them.</summary>
+	/// <param name="startBracketIndex">Counts every opening bracket of the expression.</param>
+	/// <param name="values">At least one, more only if there are separators.</param>
+	protected virtual TOperand EvaluateBracket(int startBracketIndex, ReadOnlySpan<TOperand> values) => values[0];
+
 	protected virtual void ClearBracketResults() { }
 
 	TOperand EvaluateExpression()
 	{
 		ExpressionItem[] items = Items;
 		if (items.Length == 0) return default;
-		if (items.Length == 1) return EvaluateItem(0);
+		if (items.Length == 1 && items[0].startBrackets == 0) return EvaluateItem(0);
 
 		ClearBracketResults();
-		Stack<TOperand> operands = new();
+		List<TOperand> operands = new();
 		Stack<int> pending = new(); // Operators as the index of their row, opening brackets as ~index
 		int startBracketCount = 0;
 		int openBracketCount = 0;
@@ -205,35 +213,58 @@ public abstract class ExpressionSource<TValue, TOperand> : ExpressionSource
 			for (int b = 0; b < items[i].startBrackets; b++, openBracketCount++)
 				pending.Push(~startBracketCount++);
 
-			operands.Push(EvaluateItem(i));
+			operands.Add(EvaluateItem(i));
 
 			// Extra closing brackets are ignored
 			for (int b = 0; b < items[i].endBrackets && openBracketCount > 0; b++, openBracketCount--)
-			{
-				while (pending.Peek() >= 0)
-					ApplyLast();
-				OnBracketClosed(~pending.Pop(), operands.Peek());
-			}
+				CloseBracket();
 
 			if (i == items.Length - 1) break;
 
-			while (pending.TryPeek(out int previous) && previous >= 0 && IsAppliedFirst(previous, i))
+			while (pending.TryPeek(out int previous) && previous >= 0 && !IsSeparator(previous) && IsAppliedFirst(previous, i))
 				ApplyLast();
 			pending.Push(i);
 		}
 
 		// Unclosed brackets end with the expression
-		while (pending.TryPeek(out int last))
-			if (last >= 0) ApplyLast();
-			else pending.Pop();
+		for (; openBracketCount > 0; openBracketCount--)
+			CloseBracket();
 
-		return operands.Pop();
+		FinishValues();
+		return operands[0];
+
+		void CloseBracket()
+		{
+			int valueCount = FinishValues();
+			int first = operands.Count - valueCount;
+			TOperand result = EvaluateBracket(~pending.Pop(), CollectionsMarshal.AsSpan(operands)[first..]);
+			operands.RemoveRange(first, valueCount);
+			operands.Add(result);
+		}
+
+		// Calculates everything since the last opening bracket. Returns how many values that leaves.
+		int FinishValues()
+		{
+			int separatorCount = 0;
+			while (pending.TryPeek(out int row) && row >= 0)
+			{
+				if (IsSeparator(row))
+				{
+					pending.Pop();
+					separatorCount++;
+				}
+				else
+					ApplyLast();
+			}
+
+			return separatorCount + 1;
+		}
 
 		void ApplyLast()
 		{
-			TOperand b = operands.Pop();
-			TOperand a = operands.Pop();
-			operands.Push(Apply(pending.Pop(), a, b));
+			TOperand b = operands[^1];
+			operands.RemoveAt(operands.Count - 1);
+			operands[^1] = Apply(pending.Pop(), operands[^1], b);
 		}
 	}
 }

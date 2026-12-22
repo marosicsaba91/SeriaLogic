@@ -13,7 +13,7 @@ namespace SeriaLogic.Editor
 	[NoAutoStaticsCleanup]
 	abstract class ExpressionSourceDrawer : PropertyDrawer
 	{
-		static readonly Color _errorRed = new(1f, 0.3f, 0.3f);
+		protected static readonly Color errorRed = new(1f, 0.3f, 0.3f);
 
 		const float _singleLineHeight = 18f;
 		const float _spacing = 1;
@@ -24,6 +24,7 @@ namespace SeriaLogic.Editor
 		const float _constantMaxWidth = 100f;
 
 		ExpressionSource _source;
+		SerializedProperty _sourceProperty;
 		ReorderableList _itemsList;
 		SerializedProperty _itemsProperty;
 		string _itemsPath;
@@ -35,6 +36,9 @@ namespace SeriaLogic.Editor
 
 		static GUIStyle CenteredLabelStyle =>
 			field ??= new(EditorStyles.label) { alignment = TextAnchor.MiddleCenter };
+
+		protected static GUIContent AndContent => field ??= new("&", null, "AND");
+		protected static GUIContent OrContent => field ??= new("|", null, "OR");
 
 		/// <summary>Without padding, as the operator buttons are as narrow as the brackets.</summary>
 		protected static GUIStyle OperationStyle => field ??= new(GUI.skin.button) { padding = new RectOffset() };
@@ -60,8 +64,21 @@ namespace SeriaLogic.Editor
 		protected abstract bool DrawConstant(Rect rect, SerializedProperty constant);
 		/// <returns>Whether it was something else.</returns>
 		protected abstract bool ResetConstant(SerializedProperty constant);
-		/// <returns>Whether the user changed it.</returns>
-		protected abstract bool DrawOperation(Rect rect, SerializedProperty operation);
+		/// <returns>Whether the user changed it already. A change from a menu goes through <see cref="FromMenu"/>.</returns>
+		protected abstract bool DrawOperation(ExpressionSource source, int index, Rect rect, SerializedProperty operation);
+
+		/// <summary>Whether the opening brackets have a menu on right-click, and can be useful around a single value.</summary>
+		protected virtual bool HasFunctions => false;
+		protected virtual string GetBracketLabel(SerializedProperty element, int bracket) => "(";
+		/// <param name="bracket">The bracket to change, or -1 to add a new one.</param>
+		protected virtual void ShowBracketMenu(SerializedProperty element, int bracket) { }
+
+		/// <summary>Adds an opening bracket before the others.</summary>
+		protected virtual void AddStartBracket(SerializedProperty element) =>
+			element.FindPropertyRelative(nameof(ExpressionItem.startBrackets)).intValue++;
+
+		protected virtual void RemoveStartBracket(SerializedProperty element, int bracket) =>
+			element.FindPropertyRelative(nameof(ExpressionItem.startBrackets)).intValue--;
 
 		protected abstract GUIContent GetEvaluationContent(ExpressionSource source, bool thin);
 		protected virtual Color GetResultColor(ExpressionSource source, Color defaultColor) => defaultColor;
@@ -78,6 +95,7 @@ namespace SeriaLogic.Editor
 				return;
 
 			_source = (ExpressionSource)property.GetObjectOfProperty();
+			_sourceProperty = property.Copy();
 			_startBracketIndex = 0;
 			_endBracketIndex = 0;
 			EditorGUI.BeginProperty(position, label, property);
@@ -133,6 +151,19 @@ namespace SeriaLogic.Editor
 				ApplyAndMarkDirty(property.serializedObject);
 				_source.NotifyDefinitionChanged();
 			}
+		}
+
+		/// <summary>A menu calls back after OnGUI, so its changes are applied on their own.</summary>
+		protected GenericMenu.MenuFunction FromMenu(Action change)
+		{
+			SerializedProperty property = _sourceProperty;
+			return () =>
+			{
+				property.serializedObject.Update();
+				change();
+				ApplyAndMarkDirty(property.serializedObject);
+				((ExpressionSource)property.GetObjectOfProperty()).NotifyDefinitionChanged();
+			};
 		}
 
 		/// <summary>Adds an empty row, not a copy of the last one.</summary>
@@ -226,7 +257,7 @@ namespace SeriaLogic.Editor
 			bool hasProvider = providerProp.objectReferenceValue != null;
 
 			// Handle Indents & Brackets
-			if (!isOnlyItem)
+			if (!isOnlyItem || HasFunctions)
 			{
 				int indent = 0;
 				int totalStartBrackets = 0;
@@ -246,7 +277,19 @@ namespace SeriaLogic.Editor
 
 				int currentItemStartBracketCount = Mathf.Max(0, startBracketsProp.intValue);
 				int currentItemEndBracketCount = Mathf.Max(0, endBracketsProp.intValue);
-				int maxEndBrackets = indent;
+
+				string[] startLabels = new string[currentItemStartBracketCount];
+				float startBracketsWidth = _indentSize; // Always show add button
+				bool hasFunction = false;
+				for (int i = 0; i < startLabels.Length; i++)
+				{
+					startLabels[i] = GetBracketLabel(element, i);
+					startBracketsWidth += GetBracketWidth(startLabels[i]);
+					hasFunction |= startLabels[i].Length > 1;
+				}
+
+				// Only a function makes sense around a single row
+				int maxEndBrackets = indent + (hasFunction ? currentItemStartBracketCount : 0);
 
 				int overallSurplus = totalStartBrackets - totalEndBrackets;
 				// Start brackets have no limit, end brackets only if there's surplus and within indent limit
@@ -255,7 +298,6 @@ namespace SeriaLogic.Editor
 				// Check if there are too many end brackets (more end than start)
 				bool tooManyEndBrackets = overallSurplus < 0;
 
-				float startBracketsWidth = _indentSize * (currentItemStartBracketCount + 1); // Always show add button
 				float endBracketsWidth = _indentSize * (currentItemEndBracketCount + (canAddEndBracket ? 1 : 0));
 
 				rect.SliceOut(_indentSize * indent, Side.Left, addSpace: false);
@@ -264,36 +306,35 @@ namespace SeriaLogic.Editor
 					Side.Right,
 					addSpace: false);
 
-				int startButtonCount = currentItemStartBracketCount + 1; // Always show add button
-				for (int i = 0; i < startButtonCount; i++)
+				Rect addBracketRect = startBracketRect.SliceOut(_indentSize, Side.Left, addSpace: false);
+				if (IsRightClicked(addBracketRect))
+					ShowBracketMenu(element, -1);
+				else if (GUI.Button(addBracketRect, GUIContent.none))
 				{
-					Rect bracketRect = new(startBracketRect.x + (i * _indentSize), startBracketRect.y,
-						_indentSize, startBracketRect.height);
-
-					bool isRemoveButton = i != 0; // Add button is first now
-					if (isRemoveButton)
-					{
-						GUI.color = GetBracketColor(_source, _startBracketIndex++, isStart: true, originalColor);
-						if (GUI.Button(bracketRect, GUIContent.none))
-						{
-							startBracketsProp.intValue = Mathf.Max(0, currentItemStartBracketCount - 1);
-							_clearData = true;
-						}
-
-						GUI.Label(bracketRect, "(", CenteredLabelStyle);
-						GUI.color = originalColor;
-					}
-					else if (GUI.Button(bracketRect, GUIContent.none))
-					{
-						startBracketsProp.intValue = currentItemStartBracketCount + 1; // No maximum
-						_clearData = true;
-					}
+					AddStartBracket(element); // No maximum
+					_clearData = true;
 				}
 
-				Rect operationRect = rect.SliceOut(_indentSize, Side.Right, addSpace: false);
-				Rect endBracketRect = rect.SliceOut(endBracketsWidth, Side.Right);
+				for (int i = 0; i < startLabels.Length; i++)
+				{
+					Rect bracketRect = startBracketRect.SliceOut(GetBracketWidth(startLabels[i]), Side.Left, addSpace: false);
+					GUI.color = GetBracketColor(_source, _startBracketIndex++, isStart: true, originalColor);
+					if (IsRightClicked(bracketRect))
+						ShowBracketMenu(element, i);
+					else if (GUI.Button(bracketRect, GUIContent.none))
+					{
+						RemoveStartBracket(element, i);
+						_clearData = true;
+					}
 
-				if (!isLast && DrawOperation(operationRect, operationProp))
+					GUI.Label(bracketRect, startLabels[i], CenteredLabelStyle);
+					GUI.color = originalColor;
+				}
+
+				Rect operationRect = isOnlyItem ? default : rect.SliceOut(_indentSize, Side.Right, addSpace: false);
+				Rect endBracketRect = rect.SliceOut(endBracketsWidth, Side.Right, addSpace: !isOnlyItem || endBracketsWidth > 0);
+
+				if (!isLast && DrawOperation(_source, index, operationRect, operationProp))
 					_clearData = true;
 
 				// Draw end bracket buttons
@@ -306,7 +347,7 @@ namespace SeriaLogic.Editor
 					bool isRemoveButton = i != currentItemEndBracketCount;
 
 					if (!isRemoveButton || tooManyEndBrackets)
-						GUI.color = _errorRed;
+						GUI.color = errorRed;
 					else
 						GUI.color = GetBracketColor(_source, _endBracketIndex++, isStart: false, originalColor);
 
@@ -373,6 +414,17 @@ namespace SeriaLogic.Editor
 					ApplyAndMarkDirty(_itemsProperty.serializedObject);
 				}
 			}
+		}
+
+		static float GetBracketWidth(string label) =>
+			label.Length == 1 ? _indentSize : CenteredLabelStyle.CalcSize(new(label)).x + 4;
+
+		bool IsRightClicked(Rect rect)
+		{
+			Event e = Event.current;
+			if (!HasFunctions || e.type != EventType.MouseDown || e.button != 1 || !rect.Contains(e.mousePosition)) return false;
+			e.Use();
+			return true;
 		}
 
 		void TryDrawInline(SerializedProperty property, Rect rect)
