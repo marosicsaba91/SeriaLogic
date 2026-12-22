@@ -6,12 +6,6 @@ using UnityEngine.Scripting.APIUpdating;
 
 namespace SeriaLogic
 {
-	public interface IEnum
-	{
-		IReadOnlyList<string> EnumNames { get; }
-		int EnumIndex { get; set; }
-	}
-
 	[NoAutoStaticsCleanup]
 	[MovedFrom(true, sourceNamespace: "SeriaLogic", sourceAssembly: "Assembly-CSharp", sourceClassName: "EnumVariableMb")]
 	public abstract class SharedRuntimeState_Enum<TEnum> : SharedRuntimeState<TEnum>, IValue<int>, IValue<float>, IEnumCondition<TEnum>, IEnum

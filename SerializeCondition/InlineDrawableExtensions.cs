@@ -18,7 +18,7 @@ namespace SeriaLogic.Editor
 				return;
 			}
 
-			if (managedObj is IInlineDrawable id)
+			if (managedObj is IConditionParams id)
 			{
 				UnityEngine.Object targetObject = property.serializedObject?.targetObject;
 				if (targetObject != null)

@@ -34,6 +34,12 @@ namespace SeriaLogic
 	{
 		event Action OnEvent;
 	}
+	
+	public interface IEnum
+	{
+		IReadOnlyList<string> EnumNames { get; }
+		int EnumIndex { get; set; }
+	}
 
 	public interface IEvent : IEventSubscribable, IEventInvokable { }
 }

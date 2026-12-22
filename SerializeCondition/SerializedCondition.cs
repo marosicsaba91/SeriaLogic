@@ -58,8 +58,8 @@ namespace SeriaLogic
 		public bool HasEvaluated => _lastEvaluationResult != Evaluation.Non;
 		public bool LastEvaluationResult => _lastEvaluationResult == Evaluation.True;
 
-		public List<Evaluation> endBracketsEvaluations = new();
-		public List<Evaluation> startBracketsEvaluations = new();
+		public List<Evaluation> endBracketsEvaluations = [];
+		public List<Evaluation> startBracketsEvaluations = [];
 
 		public void ClearEvaluationData()
 		{
@@ -78,7 +78,7 @@ namespace SeriaLogic
 
 			// An IChanging provider is its own source; any other provider names its sources.
 			foreach (SerializedConditionItem condition in conditions)
-				if (condition?.conditionProvider is IChanging changing)
+				if (condition?.conditionProvider != null && condition.conditionProvider is IChanging changing)
 					changeSourcesToListen.Add(changing);
 				else if (condition?.conditionProvider is IChangeSourceProvider sourceProvider)
 					sourceProvider.GetChangeSources(changeSourcesToListen);

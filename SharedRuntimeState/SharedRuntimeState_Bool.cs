@@ -3,9 +3,9 @@ using UnityEngine.Scripting.APIUpdating;
 namespace SeriaLogic
 {
 	[MovedFrom(true, sourceNamespace: "SeriaLogic", sourceAssembly: "Assembly-CSharp", sourceClassName: "BoolVariableMb")]
-	public class SharedRuntimeState_Bool : SharedRuntimeState<bool>, IParameterizedCondition<BoolParameterCondition>, IValue<int>, IValue<float>
+	public class SharedRuntimeState_Bool : SharedRuntimeState<bool>, IParameterizedCondition<ConditionParams_Bool>, IValue<int>, IValue<float>
 	{
-		public bool EvaluateCondition(BoolParameterCondition parameters) => parameters.isNegated ? !Value : Value;
+		public bool EvaluateCondition(ConditionParams_Bool parameters) => parameters.isNegated ? !Value : Value;
 
 		int IValue<int>.Value
 		{

@@ -9,14 +9,14 @@ namespace SeriaLogic
 {
 	public interface IEnumCondition<TEnum> : IParameterizedCondition<EnumCondition<TEnum>> where TEnum : Enum
 	{
-		bool IParameterizedCondition<EnumCondition<TEnum>>.EvaluateCondition(EnumCondition<TEnum> condition) => condition.Evaluate(ParameterizedConditionState);
+		bool IParameterizedCondition<EnumCondition<TEnum>>.EvaluateCondition(EnumCondition<TEnum> parameters) => parameters.Evaluate(ParameterizedConditionState);
 
 		TEnum ParameterizedConditionState { get; }
 	}
 	
 	[NoAutoStaticsCleanup]
 	[Serializable]
-	public class EnumCondition<TEnum> : IInlineDrawable where TEnum : Enum
+	public class EnumCondition<TEnum> : IConditionParams where TEnum : Enum
 	{
 		public TEnum state;
 		public bool isNegated;
