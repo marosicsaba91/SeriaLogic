@@ -73,12 +73,9 @@ namespace SeriaLogic
 		{
 			if (conditions == null || changeSourcesToListen == null) return;
 
-			// An IChanging provider is its own source; any other provider names its sources.
 			foreach (SerializedConditionItem condition in conditions)
-				if (condition?.conditionProvider != null && condition.conditionProvider is IChanging changing)
-					changeSourcesToListen.Add(changing);
-				else if (condition?.conditionProvider is IChangeSourceProvider sourceProvider)
-					sourceProvider.GetChangeSources(changeSourcesToListen);
+				if (condition?.conditionProvider != null && condition.conditionProvider is IChangeSourceProvider provider)
+					provider.GetChangeSources(changeSourcesToListen);
 		}
 
 		public void NotifyDefinitionChanged()
