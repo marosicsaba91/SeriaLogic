@@ -6,7 +6,7 @@ using UnityEngine.Scripting.APIUpdating;
 namespace SeriaLogic
 {
 	[MovedFrom(true, sourceNamespace: "SeriaLogic", sourceAssembly: "Assembly-CSharp", sourceClassName: "VariableMonoBehaviour")]
-	public abstract class SharedRuntimeState<T> : MonoBehaviour, IValue<T>
+	public abstract class SharedRuntimeState<T> : MonoBehaviour, IValue<T>, IToNiceString
 	{
 		[SerializeField] string valueName;
 		T _value;

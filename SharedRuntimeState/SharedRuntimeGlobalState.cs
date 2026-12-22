@@ -6,7 +6,7 @@ using UnityEngine.Scripting.APIUpdating;
 namespace SeriaLogic
 {
 	[MovedFrom(true, sourceNamespace: "SeriaLogic", sourceAssembly: "Assembly-CSharp", sourceClassName: "VariableScriptableObject")]
-	public abstract class SharedRuntimeGlobalState<T> : ScriptableObject, IValue<T>
+	public abstract class SharedRuntimeGlobalState<T> : ScriptableObject, IValue<T>, IToNiceString
 	{
 		public bool debugLogChanged;
 
