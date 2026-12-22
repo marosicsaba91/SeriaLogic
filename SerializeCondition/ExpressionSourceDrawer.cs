@@ -18,7 +18,7 @@ namespace SeriaLogic.Editor
 		const float _singleLineHeight = 18f;
 		const float _spacing = 1;
 
-		const float _operationButtonWidth = 40f;
+		const float _operationButtonWidth = 22f;
 		const float _indentSize = 14f;
 		const float _addButtonWidth = 18f;
 		const float _constantMinWidth = 70f;

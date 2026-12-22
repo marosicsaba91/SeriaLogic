@@ -28,6 +28,9 @@ namespace SeriaLogic.Editor
 		static GUIContent EvaluatedFalseFullContent =>
 			field ??= new("❌ Evaluated to FALSE", null, "Click to remove result.");
 
+		static GUIContent AndContent => field ??= new("&", null, "AND: true if both sides are true. Click to change to OR.");
+		static GUIContent OrContent => field ??= new("|", null, "OR: true if at least one side is true. Click to change to AND.");
+
 		protected override string ItemsName => nameof(BoolSource.conditions);
 		protected override string ItemsLabel => "inner conditions";
 		protected override Type ProviderType => typeof(IParameterizedCondition);
@@ -49,7 +52,7 @@ namespace SeriaLogic.Editor
 		protected override bool DrawOperation(Rect rect, SerializedProperty operationProp)
 		{
 			BooleanOperation operation = (BooleanOperation)operationProp.enumValueIndex;
-			if (!GUI.Button(rect, operation.ToString().ToUpper())) return false;
+			if (!GUI.Button(rect, operation == BooleanOperation.And ? AndContent : OrContent)) return false;
 			operationProp.enumValueIndex = (int)(operation == BooleanOperation.Or ? BooleanOperation.And : BooleanOperation.Or);
 			return true;
 		}
