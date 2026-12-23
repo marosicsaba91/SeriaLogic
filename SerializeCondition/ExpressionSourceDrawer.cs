@@ -53,9 +53,16 @@ namespace SeriaLogic.Editor
 		int _startBracketIndex;
 		int _endBracketIndex;
 
+		// The window that is drawn is internal in Unity
+		static readonly PropertyInfo _currentView = typeof(EditorWindow).Assembly.GetType("UnityEditor.GUIView")
+			?.GetProperty("current", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+		static readonly PropertyInfo _actualView = typeof(EditorWindow).Assembly.GetType("UnityEditor.HostView")
+			?.GetProperty("actualView", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+
 		readonly List<int> _pairs = new(); // The index of the start bracket for every end bracket, or -1
 		int _mouseOverBracket; // A start bracket and its pair have the index of the start bracket
 		int _hoveredBracket = -1; // From the last repaint, as the pair can be drawn before the one under the mouse
+		bool _isRepaintPlanned;
 		string _hoveredPath; // The elements of an array have the same drawer
 
 		static GUIStyle CenteredLabelStyle =>
@@ -129,13 +136,7 @@ namespace SeriaLogic.Editor
 
 			EditorGUI.EndProperty();
 
-			int hovered = _hoveredPath == property.propertyPath ? _hoveredBracket : -1;
-			if (Event.current.type == EventType.Repaint && _mouseOverBracket != hovered)
-			{
-				_hoveredBracket = _mouseOverBracket;
-				_hoveredPath = property.propertyPath;
-				HandleUtility.Repaint();
-			}
+			if (Event.current.type is EventType.Repaint or EventType.MouseMove) UpdateHoveredBracket();
 
 			if (_clearData)
 			{
@@ -670,6 +671,30 @@ namespace SeriaLogic.Editor
 				for (int b = 0; b < row.startBrackets; b++) open.Push(startIndex++);
 				for (int b = 0; b < row.endBrackets; b++) _pairs.Add(open.TryPop(out int start) ? start : -1);
 			}
+		}
+
+		void UpdateHoveredBracket()
+		{
+			if (_pairs.Count == 0 && _hoveredBracket < 0) return;
+			EditorWindow window = _currentView?.GetValue(null) is { } view ? _actualView?.GetValue(view) as EditorWindow : null;
+			if (window != null) window.wantsMouseMove = true;
+
+			int hovered = _hoveredPath == _sourceProperty.propertyPath ? _hoveredBracket : -1;
+			if (_mouseOverBracket != hovered)
+			{
+				_hoveredBracket = _mouseOverBracket;
+				_hoveredPath = _sourceProperty.propertyPath;
+				HandleUtility.Repaint();
+			}
+
+			// Nothing tells when the mouse leaves the rows, so look again
+			if (_mouseOverBracket < 0 || _isRepaintPlanned || window == null) return;
+			_isRepaintPlanned = true;
+			window.rootVisualElement.schedule.Execute(() =>
+			{
+				_isRepaintPlanned = false;
+				window.Repaint();
+			}).StartingIn(100);
 		}
 
 		/// <summary>Whether the mouse is over the bracket or its pair.</summary>
