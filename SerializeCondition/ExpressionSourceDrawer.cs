@@ -85,11 +85,12 @@ namespace SeriaLogic.Editor
 			_startBracketIndex = 0;
 			_endBracketIndex = 0;
 			_mouseOverBracket = -1;
-			FindPairs();
 			EditorGUI.BeginProperty(position, label, property);
 
 			_itemsProperty = property.FindPropertyRelative(nameof(ExpressionSource.items));
 			EnsureAtLeastOneItem();
+			ReplaceSavedNegations();
+			FindPairs();
 			_check = _source.Check();
 			for (int i = 0; i < _source.items.Length; i++)
 				if (!IsUsable(_source.items[i].conditionProvider)) _check.Rows.Add(i);
@@ -417,10 +418,9 @@ namespace SeriaLogic.Editor
 		void DrawTypeButton(Rect rect, int index, SerializedProperty element)
 		{
 			ExpressionRow row = _source.items[index];
-			bool isNegated = row.conditionProvider != null && row.parameterizedData is ConditionParams_Bool { isNegated: true };
-			string tooltip = isNegated ? "Not Bool" : row.type.ToString();
+			string tooltip = row.type.ToString();
 			if (row.LastResult.IsValid) tooltip += $": {row.LastResult}";
-			GUIContent label = new((isNegated ? "!" : "") + _typeLabels[(int)row.type], null, tooltip);
+			GUIContent label = new(_typeLabels[(int)row.type], null, tooltip);
 			if (!GUI.Button(rect, label, NarrowButtonStyle)) return;
 
 			GenericMenu menu = new();
@@ -431,9 +431,7 @@ namespace SeriaLogic.Editor
 				foreach (ResultType type in _menuOrder)
 				{
 					if (Array.IndexOf(types, type) < 0) continue;
-					menu.AddItem(new($"{_typeLabels[(int)type]}   {type}"), row.type == type && !isNegated, new(FromMenu(() => SetType(element, source, type, false))));
-					if (type == ResultType.Bool && ExpressionConversions.TryGet(source, type, out Type conversion) && conversion == typeof(ConditionParams_Bool))
-						menu.AddItem(new("!B   Not Bool"), isNegated, new(FromMenu(() => SetType(element, source, type, true))));
+					menu.AddItem(new($"{_typeLabels[(int)type]}   {type}"), row.type == type, new(FromMenu(() => SetType(element, source, type))));
 				}
 			}
 			else
@@ -455,12 +453,11 @@ namespace SeriaLogic.Editor
 
 		static readonly ResultType[] _menuOrder = [ResultType.Bool, ResultType.Float, ResultType.Int, ResultType.Enum];
 
-		static void SetType(SerializedProperty element, Type source, ResultType type, bool isNegated)
+		static void SetType(SerializedProperty element, Type source, ResultType type)
 		{
 			SerializedProperty data = element.FindPropertyRelative(nameof(ExpressionRow.parameterizedData));
 			ExpressionConversions.TryGet(source, type, out Type conversion);
 			object settings = data.managedReferenceValue?.GetType() == conversion ? data.managedReferenceValue : Create(conversion);
-			if (settings is ConditionParams_Bool boolSettings) boolSettings.isNegated = isNegated;
 
 			element.FindPropertyRelative(nameof(ExpressionRow.type)).intValue = (int)type;
 			// Kept for the constant that stays if the object is removed
@@ -499,7 +496,7 @@ namespace SeriaLogic.Editor
 				fewestErrors = errors;
 			}
 			(row.type, row.enumType) = (oldType, oldEnum);
-			SetType(element, source, best, false);
+			SetType(element, source, best);
 		}
 
 		/// <summary>Gives a row the conversion its object and type need, if it has another one.</summary>
@@ -515,7 +512,7 @@ namespace SeriaLogic.Editor
 			if (type == (ResultType)element.FindPropertyRelative(nameof(ExpressionRow.type)).intValue &&
 				element.FindPropertyRelative(nameof(ExpressionRow.parameterizedData)).managedReferenceValue?.GetType() == conversion) return;
 
-			SetType(element, source, type, false);
+			SetType(element, source, type);
 			ApplyAndMarkDirty(element.serializedObject);
 		}
 
@@ -606,7 +603,7 @@ namespace SeriaLogic.Editor
 			GenericMenu menu = new();
 			foreach (ExpressionFunction function in EnumMetadata<ExpressionFunction>.values)
 			{
-				if (function is ExpressionFunction.Abs or ExpressionFunction.Min) menu.AddSeparator("");
+				if (function is ExpressionFunction.Abs or ExpressionFunction.Min or ExpressionFunction.Not) menu.AddSeparator("");
 				string label = GetLabel(function);
 				menu.AddItem(new(label), label == current, new(FromMenu(() =>
 				{
@@ -630,6 +627,31 @@ namespace SeriaLogic.Editor
 		{
 			MatchStartBrackets(element).DeleteArrayElementAtIndex(bracket);
 			element.FindPropertyRelative(nameof(ExpressionRow.startBrackets)).intValue--;
+		}
+
+		/// <summary>Puts a Not function around the rows that were saved with a negated bool.</summary>
+		void ReplaceSavedNegations()
+		{
+			bool hasReplaced = false;
+			for (int i = 0; i < _itemsProperty.arraySize; i++)
+			{
+				SerializedProperty element = _itemsProperty.GetArrayElementAtIndex(i);
+				SerializedProperty data = element.FindPropertyRelative(nameof(ExpressionRow.parameterizedData));
+				if (data.managedReferenceValue is not ConditionParams_Bool { isNegated: true }) continue;
+
+				// The innermost bracket, as it only negates this row
+				MatchStartBrackets(element);
+				element.FindPropertyRelative(nameof(ExpressionRow.startBrackets)).intValue++;
+				SerializedProperty functions = MatchStartBrackets(element);
+				functions.GetArrayElementAtIndex(functions.arraySize - 1).intValue = (int)ExpressionFunction.Not;
+				element.FindPropertyRelative(nameof(ExpressionRow.endBrackets)).intValue++;
+				data.FindPropertyRelative(nameof(ConditionParams_Bool.isNegated)).boolValue = false;
+				hasReplaced = true;
+			}
+			if (!hasReplaced) return;
+
+			ApplyAndMarkDirty(_itemsProperty.serializedObject);
+			_source.NotifyDefinitionChanged();
 		}
 
 		static SerializedProperty GetFunctions(SerializedProperty element) =>
@@ -715,7 +737,7 @@ namespace SeriaLogic.Editor
 			return true;
 		}
 
-		/// <summary>The type button shows the only setting of ConditionParams_Bool.</summary>
+		/// <summary>The only field of ConditionParams_Bool is for old rows.</summary>
 		static bool HasSettings(object conversion) => conversion is IExpressionParams ||
 			conversion is not (null or ConditionParams_Bool) && conversion.GetType().GetFields(BindingFlags.Public | BindingFlags.Instance).Length > 0;
 

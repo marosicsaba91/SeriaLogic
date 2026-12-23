@@ -75,6 +75,7 @@ static class ExpressionOperations
 
 		if (values.Length > 1 && !TakesMoreValues(function)) return default;
 		if (function == ExpressionFunction.None) return values[0];
+		if (function == ExpressionFunction.Not) return values[0].IsBool ? !values[0].IsTrue : default(ExpressionValue);
 
 		foreach (ExpressionValue value in values)
 			if (!value.IsNumber) return default;

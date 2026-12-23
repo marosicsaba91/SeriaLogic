@@ -20,7 +20,7 @@ public enum Operator
 }
 
 /// <summary>What an opening bracket does with the values inside. Sin and Cos take degrees. 8 was Select, 9 was Ternary.</summary>
-public enum ExpressionFunction { None, Abs, Sin, Cos, Sign, Round, Min, Max }
+public enum ExpressionFunction { None, Abs, Sin, Cos, Sign, Round, Min, Max, Not = 10 }
 
 /// <summary>One row of an <see cref="ExpressionSource"/>: an object or a constant, and the operator after it.</summary>
 [Serializable]
