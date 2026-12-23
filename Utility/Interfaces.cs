@@ -26,6 +26,12 @@ namespace SeriaLogic
 	{
 		T Value { get; set; }
 	}
+
+	/// <summary>
+	/// A convenience conversion of a state whose real type is another IValue. References take it like any IValue,
+	/// but the expressions ignore it, and convert from the real type.
+	/// </summary>
+	public interface ISecondaryValue<T> : IValue<T> { }
 	
 	public interface IEventInvokable
 	{

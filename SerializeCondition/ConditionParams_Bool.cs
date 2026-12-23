@@ -1,21 +1,13 @@
 using System;
-using UnityEngine;
 using UnityEngine.Scripting.APIUpdating;
 namespace SeriaLogic;
 
+/// <summary>A bool as itself or negated. The type button of the row shows which.</summary>
 [Serializable]
 [MovedFrom(true, sourceClassName: "BoolParameterCondition")]
-public class ConditionParams_Bool : IConditionParams
+public class ConditionParams_Bool : IExpressionConversion
 {
 	public bool isNegated;
 
-	public bool Evaluate(object source) => StateConversion.As<IValue<bool>>(source) is { } s && s.Value != isNegated;
-
-	public void Draw(Rect rect)
-	{
-#if UNITY_EDITOR
-		if (GUI.Button(rect, isNegated ? "is FALSE" : "is TRUE"))
-			isNegated = !isNegated;
-#endif
-	}
+	public ExpressionValue Evaluate(object source) => StateConversion.As<IValue<bool>>(source) is { } s && s.Value != isNegated;
 }

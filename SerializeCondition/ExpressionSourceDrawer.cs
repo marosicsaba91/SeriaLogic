@@ -1,5 +1,6 @@
 #if UNITY_EDITOR
 using System;
+using System.Collections.Generic;
 using System.Reflection;
 using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
@@ -9,11 +10,15 @@ using Object = UnityEngine.Object;
 
 namespace SeriaLogic.Editor
 {
-	/// <summary>Draws the rows, the brackets and the evaluate button. The concrete drawers add the constant, the operators and the results.</summary>
 	[NoAutoStaticsCleanup]
-	abstract class ExpressionSourceDrawer : PropertyDrawer
+	[CustomPropertyDrawer(typeof(BoolSource))]
+	[CustomPropertyDrawer(typeof(IntSource))]
+	[CustomPropertyDrawer(typeof(FloatSource))]
+	class ExpressionSourceDrawer : PropertyDrawer
 	{
-		protected static readonly Color errorRed = new(1f, 0.3f, 0.3f);
+		static readonly Color _errorRed = new(1f, 0.3f, 0.3f);
+		static readonly Color _trueGreen = new(0.45f, 0.9f, 0.4f);
+		static readonly Color _falseYellow = new(1f, 0.85f, 0.3f);
 
 		const float _singleLineHeight = 18f;
 		const float _spacing = 1;
@@ -22,8 +27,20 @@ namespace SeriaLogic.Editor
 		const float _addButtonWidth = 18f;
 		const float _constantMinWidth = 70f;
 		const float _constantMaxWidth = 100f;
+		const float _typeButtonWidth = 20f;
+		const float _markWidth = 14f;
+		const string _checkMark = "✔";
+
+		// In the order of Operator. The menu has a U+2215 and a U+FF06, as it could take the usual ones for commands.
+		static readonly string[] _operatorLabels = ["|", "&", "+", "-", "*", "/", "%", "^", "=", "≠", ">", "<", "≥", "≤", ",", "?", ":"];
+		static readonly string[] _operatorNames =
+		[
+			"Or", "And", "Add", "Subtract", "Multiply", "Divide", "Modulo", "Power",
+			"Equal", "Not equal", "Greater", "Less", "Greater or equal", "Less or equal", "Next value", "Then", "Else"
+		];
 
 		ExpressionSource _source;
+		ExpressionCheck _check;
 		SerializedProperty _sourceProperty;
 		ReorderableList _itemsList;
 		SerializedProperty _itemsProperty;
@@ -37,57 +54,12 @@ namespace SeriaLogic.Editor
 		static GUIStyle CenteredLabelStyle =>
 			field ??= new(EditorStyles.label) { alignment = TextAnchor.MiddleCenter };
 
-		protected static GUIContent AndContent => field ??= new("&", null, "AND");
-		protected static GUIContent OrContent => field ??= new("|", null, "OR");
-
-		/// <summary>Without padding, as the operator buttons are as narrow as the brackets.</summary>
-		protected static GUIStyle OperationStyle => field ??= new(GUI.skin.button) { padding = new RectOffset() };
+		/// <summary>Without padding, as these buttons are narrow.</summary>
+		static GUIStyle NarrowButtonStyle => field ??= new(GUI.skin.button) { padding = new RectOffset() };
 
 		static GUIStyle SmallButtonsStyle => field ??= new(GUI.skin.button) { fontSize = 10 };
 
 		static GUIContent ExpandContent => field ??= new("+", null, "Expand to add complex expression.");
-
-		// What differs between the sources -------------
-
-		/// <summary>The name of the serialized array of rows.</summary>
-		protected abstract string ItemsName { get; }
-		/// <summary>What the rows are called in the header.</summary>
-		protected abstract string ItemsLabel { get; }
-		/// <summary>The interface the object field of the rows asks for.</summary>
-		protected abstract Type ProviderType { get; }
-		protected virtual float ThinEvaluateButtonWidth => 24f;
-
-		/// <summary>The params an object of the type needs, or null if it needs none. False if the type can't be used.</summary>
-		protected abstract bool TryGetParameterType(Type providerType, out Type parameterType);
-
-		/// <returns>Whether the user changed it.</returns>
-		protected abstract bool DrawConstant(Rect rect, SerializedProperty constant);
-		/// <returns>Whether it was something else.</returns>
-		protected abstract bool ResetConstant(SerializedProperty constant);
-		/// <returns>Whether the user changed it already. A change from a menu goes through <see cref="FromMenu"/>.</returns>
-		protected abstract bool DrawOperation(ExpressionSource source, int index, Rect rect, SerializedProperty operation);
-
-		/// <summary>Whether the opening brackets have a menu on right-click, and can be useful around a single value.</summary>
-		protected virtual bool HasFunctions => false;
-		protected virtual string GetBracketLabel(SerializedProperty element, int bracket) => "(";
-		/// <param name="bracket">The bracket to change, or -1 to add a new one.</param>
-		protected virtual void ShowBracketMenu(SerializedProperty element, int bracket) { }
-
-		/// <summary>Adds an opening bracket before the others.</summary>
-		protected virtual void AddStartBracket(SerializedProperty element) =>
-			element.FindPropertyRelative(nameof(ExpressionItem.startBrackets)).intValue++;
-
-		protected virtual void RemoveStartBracket(SerializedProperty element, int bracket) =>
-			element.FindPropertyRelative(nameof(ExpressionItem.startBrackets)).intValue--;
-
-		protected abstract GUIContent GetEvaluationContent(ExpressionSource source, bool thin);
-		protected virtual Color GetResultColor(ExpressionSource source, Color defaultColor) => defaultColor;
-		protected virtual Color GetItemColor(ExpressionSource source, int index, Color defaultColor) => defaultColor;
-		protected virtual Color GetBracketColor(ExpressionSource source, int bracketIndex, bool isStart, Color defaultColor) => defaultColor;
-		/// <summary>The result of a row that has an object without params, shown in their place. Null to show nothing.</summary>
-		protected virtual string GetItemResult(ExpressionSource source, int index) => null;
-
-		// -------------
 
 		public override void OnGUI(Rect position, SerializedProperty property, GUIContent label)
 		{
@@ -100,8 +72,9 @@ namespace SeriaLogic.Editor
 			_endBracketIndex = 0;
 			EditorGUI.BeginProperty(position, label, property);
 
-			_itemsProperty = property.FindPropertyRelative(ItemsName);
-			EnsureAtLeastOneItem(_itemsProperty);
+			_itemsProperty = property.FindPropertyRelative(nameof(ExpressionSource.items));
+			EnsureAtLeastOneItem();
+			_check = _source.Check();
 
 			if (label != null && label != GUIContent.none && !string.IsNullOrEmpty(label.text) &&
 				_itemsProperty.arraySize <= 1)
@@ -111,7 +84,7 @@ namespace SeriaLogic.Editor
 			if (_itemsProperty.arraySize == 1)
 			{
 				Rect addButtonRect = position.SliceOut(_addButtonWidth, Side.Right);
-				Rect evaluateButtonRect = position.SliceOut(ThinEvaluateButtonWidth, Side.Right);
+				Rect evaluateButtonRect = position.SliceOut(_source.ValueType == ResultType.Bool ? 24 : 50, Side.Right);
 				Rect elementRect = position;
 				DrawEvaluateButton(evaluateButtonRect, thin: true);
 				DrawElement(elementRect, 0, false, false);
@@ -129,7 +102,7 @@ namespace SeriaLogic.Editor
 				Rect evaluateButtonRect =
 					headerRect.SliceOut(120, Side.Right); // Skip space for add button to keep it aligned
 				DrawEvaluateButton(evaluateButtonRect, thin: false);
-				EditorGUI.LabelField(headerRect, $"{_itemsProperty.arraySize} {ItemsLabel}");
+				EditorGUI.LabelField(headerRect, $"{_itemsProperty.arraySize} rows");
 
 				position.y += _singleLineHeight;
 				if (property.isExpanded)
@@ -154,7 +127,7 @@ namespace SeriaLogic.Editor
 		}
 
 		/// <summary>A menu calls back after OnGUI, so its changes are applied on their own.</summary>
-		protected GenericMenu.MenuFunction FromMenu(Action change)
+		Action FromMenu(Action change)
 		{
 			SerializedProperty property = _sourceProperty;
 			return () =>
@@ -172,12 +145,17 @@ namespace SeriaLogic.Editor
 			int newIndex = items.arraySize;
 			items.InsertArrayElementAtIndex(newIndex);
 			SerializedProperty newElement = items.GetArrayElementAtIndex(newIndex);
-			newElement.FindPropertyRelative(nameof(ExpressionItem.conditionProvider)).objectReferenceValue = null;
-			newElement.FindPropertyRelative(nameof(ExpressionItem.parameterizedData)).managedReferenceValue = null;
-			ResetConstant(newElement.FindPropertyRelative(nameof(SerializedConditionItem.constantValue)));
-			newElement.FindPropertyRelative(nameof(SerializedConditionItem.operation)).enumValueIndex = 0;
-			newElement.FindPropertyRelative(nameof(ExpressionItem.startBrackets)).intValue = 0;
-			newElement.FindPropertyRelative(nameof(ExpressionItem.endBrackets)).intValue = 0;
+			newElement.FindPropertyRelative(nameof(ExpressionRow.conditionProvider)).objectReferenceValue = null;
+			newElement.FindPropertyRelative(nameof(ExpressionRow.parameterizedData)).managedReferenceValue = null;
+			newElement.FindPropertyRelative(nameof(ExpressionRow.type)).intValue = (int)_source.ValueType;
+			newElement.FindPropertyRelative(nameof(ExpressionRow.enumType)).stringValue = "";
+			newElement.FindPropertyRelative(nameof(ExpressionRow.constantValue)).doubleValue = 0;
+			newElement.FindPropertyRelative(nameof(ExpressionRow.startBrackets)).intValue = 0;
+			newElement.FindPropertyRelative(nameof(ExpressionRow.endBrackets)).intValue = 0;
+			newElement.FindPropertyRelative(nameof(ExpressionRow.startFunctions)).arraySize = 0;
+
+			Operator defaultOperator = _source.ValueType == ResultType.Bool ? Operator.Or : Operator.Add;
+			newElement.FindPropertyRelative(nameof(ExpressionRow.operation)).intValue = (int)defaultOperator;
 
 			_clearData = true;
 			return newIndex;
@@ -238,7 +216,6 @@ namespace SeriaLogic.Editor
 			Color originalColor = GUI.color;
 			int arraySize = _itemsProperty.arraySize;
 			bool isOnlyItem = arraySize == 1;
-
 			bool isOutOfRange = index < 0 || index >= arraySize;
 			if (isOutOfRange) return;
 
@@ -246,18 +223,17 @@ namespace SeriaLogic.Editor
 			rect = new(rect.x, rect.y - 1, rect.width, rect.height - (isLast ? 0 : _spacing));
 
 			SerializedProperty element = _itemsProperty.GetArrayElementAtIndex(index);
-			SerializedProperty providerProp = element.FindPropertyRelative(nameof(ExpressionItem.conditionProvider));
-			SerializedProperty paramDataProp = element.FindPropertyRelative(nameof(ExpressionItem.parameterizedData));
-			SerializedProperty constantProp = element.FindPropertyRelative(nameof(SerializedConditionItem.constantValue));
-			SerializedProperty operationProp = element.FindPropertyRelative(nameof(SerializedConditionItem.operation));
-			SerializedProperty startBracketsProp = element.FindPropertyRelative(nameof(ExpressionItem.startBrackets));
-			SerializedProperty endBracketsProp = element.FindPropertyRelative(nameof(ExpressionItem.endBrackets));
+			SerializedProperty providerProp = element.FindPropertyRelative(nameof(ExpressionRow.conditionProvider));
+			SerializedProperty paramDataProp = element.FindPropertyRelative(nameof(ExpressionRow.parameterizedData));
+			SerializedProperty typeProp = element.FindPropertyRelative(nameof(ExpressionRow.type));
+			SerializedProperty constantProp = element.FindPropertyRelative(nameof(ExpressionRow.constantValue));
+			SerializedProperty operationProp = element.FindPropertyRelative(nameof(ExpressionRow.operation));
+			SerializedProperty startBracketsProp = element.FindPropertyRelative(nameof(ExpressionRow.startBrackets));
+			SerializedProperty endBracketsProp = element.FindPropertyRelative(nameof(ExpressionRow.endBrackets));
 
-			bool hasParamData = paramDataProp.managedReferenceValue != null;
 			bool hasProvider = providerProp.objectReferenceValue != null;
 
 			// Handle Indents & Brackets
-			if (!isOnlyItem || HasFunctions)
 			{
 				int indent = 0;
 				int totalStartBrackets = 0;
@@ -265,8 +241,8 @@ namespace SeriaLogic.Editor
 				for (int i = 0; i < arraySize; i++)
 				{
 					SerializedProperty previous = _itemsProperty.GetArrayElementAtIndex(i);
-					int start = previous.FindPropertyRelative(nameof(ExpressionItem.startBrackets)).intValue;
-					int end = previous.FindPropertyRelative(nameof(ExpressionItem.endBrackets)).intValue;
+					int start = previous.FindPropertyRelative(nameof(ExpressionRow.startBrackets)).intValue;
+					int end = previous.FindPropertyRelative(nameof(ExpressionRow.endBrackets)).intValue;
 					totalStartBrackets += start;
 					totalEndBrackets += end;
 					if (i < index)
@@ -298,7 +274,16 @@ namespace SeriaLogic.Editor
 				// Check if there are too many end brackets (more end than start)
 				bool tooManyEndBrackets = overallSurplus < 0;
 
-				float endBracketsWidth = _indentSize * (currentItemEndBracketCount + (canAddEndBracket ? 1 : 0));
+				// A calculated bracket has its check mark next to it
+				float[] endWidths = new float[currentItemEndBracketCount];
+				float endBracketsWidth = canAddEndBracket ? _indentSize : 0;
+				for (int i = 0; i < endWidths.Length; i++)
+				{
+					int bracket = _endBracketIndex + i;
+					bool isCalculated = bracket < _source.endBracketResults.Count && _source.endBracketResults[bracket].IsValid;
+					endWidths[i] = _indentSize + (isCalculated ? _markWidth : 0);
+					endBracketsWidth += endWidths[i];
+				}
 
 				rect.SliceOut(_indentSize * indent, Side.Left, addSpace: false);
 				Rect startBracketRect = rect.SliceOut(startBracketsWidth, Side.Left);
@@ -318,7 +303,7 @@ namespace SeriaLogic.Editor
 				for (int i = 0; i < startLabels.Length; i++)
 				{
 					Rect bracketRect = startBracketRect.SliceOut(GetBracketWidth(startLabels[i]), Side.Left, addSpace: false);
-					GUI.color = GetBracketColor(_source, _startBracketIndex++, isStart: true, originalColor);
+					if (_check.StartBrackets.Contains(_startBracketIndex++)) GUI.color = _errorRed;
 					if (IsRightClicked(bracketRect))
 						ShowBracketMenu(element, i);
 					else if (GUI.Button(bracketRect, GUIContent.none))
@@ -334,22 +319,18 @@ namespace SeriaLogic.Editor
 				Rect operationRect = isOnlyItem ? default : rect.SliceOut(_indentSize, Side.Right, addSpace: false);
 				Rect endBracketRect = rect.SliceOut(endBracketsWidth, Side.Right, addSpace: !isOnlyItem || endBracketsWidth > 0);
 
-				if (!isLast && DrawOperation(_source, index, operationRect, operationProp))
-					_clearData = true;
+				if (!isLast) DrawOperator(index, operationRect, operationProp);
 
 				// Draw end bracket buttons
 				// Always show remove buttons if there are any end brackets, add button only if conditions are met
 				int endButtonCount = currentItemEndBracketCount + (canAddEndBracket ? 1 : 0);
 				for (int i = 0; i < endButtonCount; i++)
 				{
-					Rect bracketRect = new(endBracketRect.x + (i * _indentSize), endBracketRect.y,
-						_indentSize, endBracketRect.height);
+					Rect bracketRect = endBracketRect.SliceOut(_indentSize, Side.Left, addSpace: false);
 					bool isRemoveButton = i != currentItemEndBracketCount;
 
 					if (!isRemoveButton || tooManyEndBrackets)
-						GUI.color = errorRed;
-					else
-						GUI.color = GetBracketColor(_source, _endBracketIndex++, isStart: false, originalColor);
+						GUI.color = _errorRed;
 
 					if (GUI.Button(bracketRect, GUIContent.none))
 					{
@@ -361,59 +342,310 @@ namespace SeriaLogic.Editor
 
 					GUI.color = originalColor;
 
-					if (isRemoveButton)
-						GUI.Label(bracketRect, ")", CenteredLabelStyle);
+					if (!isRemoveButton) continue;
+					GUI.Label(bracketRect, ")", CenteredLabelStyle);
+					if (endWidths[i] > _indentSize)
+						DrawCheckMark(endBracketRect.SliceOut(_markWidth, Side.Left, addSpace: false), _source.endBracketResults[_endBracketIndex]);
+					_endBracketIndex++;
 				}
 			}
 
-			string itemResult = hasProvider && !hasParamData ? GetItemResult(_source, index) : null;
-			Rect parametersRect = hasProvider && itemResult == null
-				? rect.TrySliceOutInlineRect(paramDataProp.managedReferenceValue, SideX.Right, 0.25f, true)
-				: rect.SliceOut(Mathf.Clamp(rect.width * 0.25f, _constantMinWidth, _constantMaxWidth), Side.Right);
+			if (!hasProvider && typeProp.intValue == (int)ResultType.Enum)
+				_check.ComparedEnums.TryAdd(index, _source.items[index].EnumType);
 
-			GUI.color = GetItemColor(_source, index, originalColor);
+			ExpressionValue result = _source.items[index].LastResult;
+			if (result.IsValid)
+				DrawCheckMark(rect.SliceOut(_markWidth, Side.Right), result);
+
+			bool isError = _check.Rows.Contains(index);
+			if (hasProvider && !_clearData)
+				isError |= !SyncConversion(element);
+
+			DrawTypeButton(rect.SliceOut(_typeButtonWidth, Side.Left), index, element);
+
+			object conversion = paramDataProp.managedReferenceValue;
+			Rect settingsRect = !hasProvider
+				? rect.SliceOut(Mathf.Clamp(rect.width * 0.25f, _constantMinWidth, _constantMaxWidth), Side.Right)
+				: HasSettings(conversion)
+					? rect.TrySliceOutInlineRect(conversion, SideX.Right, 0.25f, true)
+					: default;
+
+			if (isError) GUI.color = _errorRed;
 			EditorGUI.BeginChangeCheck();
-			InterfaceObjectField_Helper.DrawObjectFieldWithDropdown(rect, providerProp, ProviderType, ObjectType.Any);
+			InterfaceObjectField_Helper.DrawObjectFieldWithDropdown(rect, providerProp, typeof(IExpressionItem), ObjectType.Any,
+				FromMenu(() => Link(element, index)));
 			if (EditorGUI.EndChangeCheck())
-				_clearData = true;
-			GUI.color = originalColor;
-
-			if (_clearData)
 			{
+				Link(element, index);
+				_clearData = true;
 				ApplyAndMarkDirty(_itemsProperty.serializedObject);
 			}
-
-			else if (hasProvider)
+			else if (!hasProvider)
 			{
-				SyncParameterizedData(providerProp, paramDataProp);
-
-				// A provider that goes missing later must not leave a forgotten constant behind.
-				if (ResetConstant(constantProp))
-					ApplyAndMarkDirty(_itemsProperty.serializedObject);
-			}
-
-			if (!hasProvider)
-			{
-				if (DrawConstant(parametersRect, constantProp))
+				if (DrawConstant(settingsRect, _source.items[index], constantProp))
 				{
 					_clearData = true;
 					ApplyAndMarkDirty(_itemsProperty.serializedObject);
 				}
 			}
-			else if (itemResult != null)
-			{
-				GUI.Label(parametersRect, itemResult, CenteredLabelStyle);
-			}
-			else if (hasParamData && paramDataProp.managedReferenceValue != null)
+			else if (HasSettings(conversion))
 			{
 				EditorGUI.BeginChangeCheck();
-				TryDrawInline(paramDataProp, parametersRect);
+				TryDrawInline(paramDataProp, settingsRect);
 				if (EditorGUI.EndChangeCheck())
 				{
 					_clearData = true;
 					ApplyAndMarkDirty(_itemsProperty.serializedObject);
 				}
 			}
+			GUI.color = originalColor;
+		}
+
+		// Type -------------
+
+		static readonly string[] _typeLabels = ["B", "I", "F", "E"]; // In the order of ResultType
+
+		void DrawTypeButton(Rect rect, int index, SerializedProperty element)
+		{
+			ExpressionRow row = _source.items[index];
+			bool isNegated = row.conditionProvider != null && row.parameterizedData is ConditionParams_Bool { isNegated: true };
+			GUIContent label = new((isNegated ? "!" : "") + _typeLabels[(int)row.type], null, isNegated ? "Not Bool" : row.type.ToString());
+			if (!GUI.Button(rect, label, NarrowButtonStyle)) return;
+
+			GenericMenu menu = new();
+			if (row.conditionProvider != null)
+			{
+				Type source = row.conditionProvider.GetType();
+				ResultType[] types = ExpressionConversions.GetTypes(source);
+				foreach (ResultType type in _menuOrder)
+				{
+					if (Array.IndexOf(types, type) < 0) continue;
+					menu.AddItem(new($"{_typeLabels[(int)type]}   {type}"), row.type == type && !isNegated, new(FromMenu(() => SetType(element, source, type, false))));
+					if (type == ResultType.Bool && ExpressionConversions.TryGet(source, type, out Type conversion) && conversion == typeof(ConditionParams_Bool))
+						menu.AddItem(new("!B   Not Bool"), isNegated, new(FromMenu(() => SetType(element, source, type, true))));
+				}
+			}
+			else
+			{
+				_check.ComparedEnums.TryGetValue(index, out Type enumType);
+				foreach (ResultType type in _menuOrder)
+				{
+					if (type == ResultType.Enum && enumType == null) continue;
+					menu.AddItem(new($"{_typeLabels[(int)type]}   {type}"), row.type == type, new(FromMenu(() =>
+					{
+						element.FindPropertyRelative(nameof(ExpressionRow.type)).intValue = (int)type;
+						element.FindPropertyRelative(nameof(ExpressionRow.enumType)).stringValue =
+							type == ResultType.Enum ? ExpressionConversions.GetEnumName(enumType) : "";
+					})));
+				}
+			}
+			menu.DropDown(rect);
+		}
+
+		static readonly ResultType[] _menuOrder = [ResultType.Bool, ResultType.Float, ResultType.Int, ResultType.Enum];
+
+		static void SetType(SerializedProperty element, Type source, ResultType type, bool isNegated)
+		{
+			SerializedProperty data = element.FindPropertyRelative(nameof(ExpressionRow.parameterizedData));
+			ExpressionConversions.TryGet(source, type, out Type conversion);
+			object settings = data.managedReferenceValue?.GetType() == conversion ? data.managedReferenceValue : Create(conversion);
+			if (settings is ConditionParams_Bool boolSettings) boolSettings.isNegated = isNegated;
+
+			element.FindPropertyRelative(nameof(ExpressionRow.type)).intValue = (int)type;
+			// Kept for the constant that stays if the object is removed
+			element.FindPropertyRelative(nameof(ExpressionRow.enumType)).stringValue =
+				type == ResultType.Enum ? ExpressionConversions.GetEnumName(conversion.GetGenericArguments()[0]) : "";
+			data.managedReferenceValue = settings;
+		}
+
+		static object Create(Type conversion) => conversion == null ? null : Activator.CreateInstance(conversion);
+
+		/// <summary>Sets up a row after its object changed. The first type is used that fits its place, preferring those that need no conversion.</summary>
+		void Link(SerializedProperty element, int index)
+		{
+			Object provider = element.FindPropertyRelative(nameof(ExpressionRow.conditionProvider)).objectReferenceValue;
+			// An object that goes missing later must not leave a forgotten constant behind.
+			element.FindPropertyRelative(nameof(ExpressionRow.constantValue)).doubleValue = 0;
+			if (provider == null)
+			{
+				element.FindPropertyRelative(nameof(ExpressionRow.parameterizedData)).managedReferenceValue = null;
+				return;
+			}
+
+			Type source = provider.GetType();
+			ResultType best = default;
+			int fewestErrors = int.MaxValue;
+			ExpressionRow row = _source.items[index];
+			(ResultType oldType, string oldEnum) = (row.type, row.enumType);
+			foreach (ResultType type in ExpressionConversions.GetTypes(source))
+			{
+				ExpressionConversions.TryGet(source, type, out Type conversion);
+				row.type = type;
+				row.enumType = type == ResultType.Enum ? ExpressionConversions.GetEnumName(conversion.GetGenericArguments()[0]) : "";
+				int errors = _source.Check().Rows.Count;
+				if (errors >= fewestErrors) continue;
+				best = type;
+				fewestErrors = errors;
+			}
+			(row.type, row.enumType) = (oldType, oldEnum);
+			SetType(element, source, best, false);
+		}
+
+		/// <summary>Gives a row the conversion its object and type need, if it has another one.</summary>
+		/// <returns>Whether the object can be used.</returns>
+		static bool SyncConversion(SerializedProperty element)
+		{
+			Type source = element.FindPropertyRelative(nameof(ExpressionRow.conditionProvider)).objectReferenceValue.GetType();
+			ResultType[] types = ExpressionConversions.GetTypes(source);
+			if (types.Length == 0) return false;
+
+			ResultType type = (ResultType)element.FindPropertyRelative(nameof(ExpressionRow.type)).intValue;
+			if (Array.IndexOf(types, type) < 0) type = types[0];
+			ExpressionConversions.TryGet(source, type, out Type conversion);
+			if (type == (ResultType)element.FindPropertyRelative(nameof(ExpressionRow.type)).intValue &&
+				element.FindPropertyRelative(nameof(ExpressionRow.parameterizedData)).managedReferenceValue?.GetType() == conversion) return true;
+
+			SetType(element, source, type, false);
+			ApplyAndMarkDirty(element.serializedObject);
+			return true;
+		}
+
+		// Constant -------------
+
+		/// <returns>Whether the user changed it.</returns>
+		static bool DrawConstant(Rect rect, ExpressionRow row, SerializedProperty constant)
+		{
+			double value = constant.doubleValue;
+			EditorGUI.BeginChangeCheck();
+			switch (row.type)
+			{
+				case ResultType.Bool:
+					if (GUI.Button(rect, value != 0 ? "TRUE" : "FALSE")) value = value != 0 ? 0 : 1;
+					break;
+				case ResultType.Float:
+					value = EditorGUI.FloatField(rect, (float)value);
+					break;
+				case ResultType.Enum when row.EnumType != null:
+					value = Convert.ToInt32(EditorGUI.EnumPopup(rect, (Enum)Enum.ToObject(row.EnumType, (int)value)));
+					break;
+				default:
+					value = EditorGUI.IntField(rect, (int)value);
+					break;
+			}
+			if (!EditorGUI.EndChangeCheck()) return false;
+			constant.doubleValue = value;
+			return true;
+		}
+
+		// Operators and functions -------------
+
+		void DrawOperator(int index, Rect rect, SerializedProperty operation)
+		{
+			int current = operation.intValue;
+			ExpressionFunction function = GetFunctionAround(index);
+
+			Color originalColor = GUI.color;
+			if (!CanUse((Operator)current, function)) GUI.color = _errorRed;
+			if (GUI.Button(rect, new GUIContent(_operatorLabels[current], null, _operatorNames[current]), NarrowButtonStyle))
+			{
+				GenericMenu menu = new();
+				for (int i = 0; i < _operatorLabels.Length; i++)
+				{
+					if (!CanUse((Operator)i, function)) continue;
+					if ((Operator)i is Operator.Add or Operator.Equal or Operator.Comma or Operator.Then) menu.AddSeparator("");
+					int selected = i;
+					string label = _operatorLabels[i].Replace('&', '＆').Replace('/', '∕');
+					menu.AddItem(new($"{label}   {_operatorNames[i]}"), i == current, new(FromMenu(() => operation.intValue = selected)));
+				}
+				menu.DropDown(rect);
+			}
+			GUI.color = originalColor;
+		}
+
+		static bool CanUse(Operator operation, ExpressionFunction function) =>
+			!ExpressionOperations.IsSeparator(operation) || ExpressionOperations.IsSeparatorOf(operation, function);
+
+		/// <summary>The function whose bracket the operator after the row is directly in.</summary>
+		ExpressionFunction GetFunctionAround(int index)
+		{
+			Stack<ExpressionFunction> open = new();
+			for (int i = 0; i <= index; i++)
+			{
+				ExpressionRow row = _source.items[i];
+				for (int b = 0; b < row.startBrackets; b++) open.Push(row.GetStartFunction(b));
+				for (int b = 0; b < row.endBrackets; b++) open.TryPop(out _);
+			}
+			return open.TryPeek(out ExpressionFunction function) ? function : ExpressionFunction.None;
+		}
+
+		static string GetBracketLabel(SerializedProperty element, int bracket)
+		{
+			SerializedProperty functions = GetFunctions(element);
+			return GetLabel(bracket < functions.arraySize
+				? (ExpressionFunction)functions.GetArrayElementAtIndex(bracket).intValue
+				: ExpressionFunction.None);
+		}
+
+		static string GetLabel(ExpressionFunction function) => function == ExpressionFunction.None ? "(" : function + "(";
+
+		/// <param name="bracket">The bracket to change, or -1 to add a new one.</param>
+		void ShowBracketMenu(SerializedProperty element, int bracket)
+		{
+			string current = bracket < 0 ? null : GetBracketLabel(element, bracket);
+			GenericMenu menu = new();
+			foreach (ExpressionFunction function in EnumMetadata<ExpressionFunction>.values)
+			{
+				if (function is ExpressionFunction.Abs or ExpressionFunction.Min or ExpressionFunction.Ternary) menu.AddSeparator("");
+				string label = GetLabel(function);
+				menu.AddItem(new(label), label == current, new(FromMenu(() =>
+				{
+					if (bracket < 0) AddStartBracket(element);
+					MatchStartBrackets(element).GetArrayElementAtIndex(Mathf.Max(0, bracket)).intValue = (int)function;
+				})));
+			}
+			menu.ShowAsContext();
+		}
+
+		/// <summary>Adds an opening bracket before the others.</summary>
+		static void AddStartBracket(SerializedProperty element)
+		{
+			SerializedProperty functions = MatchStartBrackets(element);
+			element.FindPropertyRelative(nameof(ExpressionRow.startBrackets)).intValue++;
+			functions.InsertArrayElementAtIndex(0);
+			functions.GetArrayElementAtIndex(0).intValue = (int)ExpressionFunction.None;
+		}
+
+		static void RemoveStartBracket(SerializedProperty element, int bracket)
+		{
+			MatchStartBrackets(element).DeleteArrayElementAtIndex(bracket);
+			element.FindPropertyRelative(nameof(ExpressionRow.startBrackets)).intValue--;
+		}
+
+		static SerializedProperty GetFunctions(SerializedProperty element) =>
+			element.FindPropertyRelative(nameof(ExpressionRow.startFunctions));
+
+		/// <summary>Gives every start bracket of the row an element in the functions, and returns them.</summary>
+		static SerializedProperty MatchStartBrackets(SerializedProperty element)
+		{
+			SerializedProperty functions = GetFunctions(element);
+			int oldSize = functions.arraySize;
+			functions.arraySize = element.FindPropertyRelative(nameof(ExpressionRow.startBrackets)).intValue;
+			for (int i = oldSize; i < functions.arraySize; i++) // Unity fills it with copies of the last one
+				functions.GetArrayElementAtIndex(i).intValue = (int)ExpressionFunction.None;
+			return functions;
+		}
+
+		// Results -------------
+
+		static Color GetResultColor(ExpressionValue result, Color defaultColor) =>
+			!result.IsBool ? defaultColor : result.IsTrue ? _trueGreen : _falseYellow;
+
+		static void DrawCheckMark(Rect rect, ExpressionValue result)
+		{
+			Color originalColor = GUI.color;
+			GUI.color = GetResultColor(result, originalColor);
+			GUI.Label(rect, new GUIContent(_checkMark, null, result.ToString()), CenteredLabelStyle);
+			GUI.color = originalColor;
 		}
 
 		static float GetBracketWidth(string label) =>
@@ -422,20 +654,18 @@ namespace SeriaLogic.Editor
 		bool IsRightClicked(Rect rect)
 		{
 			Event e = Event.current;
-			if (!HasFunctions || e.type != EventType.MouseDown || e.button != 1 || !rect.Contains(e.mousePosition)) return false;
+			if (e.type != EventType.MouseDown || e.button != 1 || !rect.Contains(e.mousePosition)) return false;
 			e.Use();
 			return true;
 		}
 
-		void TryDrawInline(SerializedProperty property, Rect rect)
+		/// <summary>The type button shows the only setting of ConditionParams_Bool.</summary>
+		static bool HasSettings(object conversion) => conversion is IExpressionParams ||
+			conversion is not (null or ConditionParams_Bool) && conversion.GetType().GetFields(BindingFlags.Public | BindingFlags.Instance).Length > 0;
+
+		static void TryDrawInline(SerializedProperty property, Rect rect)
 		{
-			if (property == null) return;
 			object managedObj = property.managedReferenceValue;
-			if (managedObj == null)
-			{
-				EditorGUI.PropertyField(rect, property, GUIContent.none);
-				return;
-			}
 			if (managedObj is IExpressionParams id)
 			{
 				Object targetObject = property.serializedObject?.targetObject;
@@ -481,42 +711,11 @@ namespace SeriaLogic.Editor
 				PrefabUtility.RecordPrefabInstancePropertyModifications(targetObject);
 		}
 
-		void SyncParameterizedData(SerializedProperty providerProp, SerializedProperty parameterizedDataProp)
-		{
-			Object provider = providerProp.objectReferenceValue;
-
-			// If the provider is null, make parameterizedData null too
-			if (provider == null)
-			{
-				parameterizedDataProp.managedReferenceValue = null;
-				providerProp.serializedObject.ApplyModifiedProperties();
-				return;
-			}
-
-			if (!TryGetParameterType(provider.GetType(), out Type parameterType))
-			{
-				Debug.LogWarning($"Could not determine parameter type for {provider.GetType().Name}");
-				return;
-			}
-
-			// Check if parameterizedData is missing, needless or has wrong type
-			if (parameterizedDataProp.managedReferenceValue?.GetType() == parameterType) return;
-
-			try
-			{
-				parameterizedDataProp.managedReferenceValue = parameterType == null ? null : Activator.CreateInstance(parameterType);
-				providerProp.serializedObject.ApplyModifiedProperties();
-			}
-			catch (Exception ex)
-			{
-				Debug.LogWarning($"Failed to create instance of {parameterType?.Name}: {ex.Message}");
-			}
-		}
-
 		public override float GetPropertyHeight(SerializedProperty property, GUIContent label)
 		{
-			_itemsProperty = property.FindPropertyRelative(ItemsName);
-			EnsureAtLeastOneItem(_itemsProperty);
+			_source = (ExpressionSource)property.GetObjectOfProperty();
+			_itemsProperty = property.FindPropertyRelative(nameof(ExpressionSource.items));
+			EnsureAtLeastOneItem();
 			if (_itemsProperty.arraySize <= 1) return _singleLineHeight;
 			if (!property.isExpanded) return _singleLineHeight;
 			EnsureItemsList();
@@ -528,15 +727,18 @@ namespace SeriaLogic.Editor
 			Color originalColor = GUI.color;
 
 			if (!thin) rect.height -= 1;
-			if (_source.HasEvaluated)
-				GUI.color = GetResultColor(_source, originalColor);
+			ExpressionValue result = _source.LastResult;
+			GUIContent content = !result.IsValid
+				? new(thin ? "▶︎" : "▶︎ Not evaluated", null, "Click to evaluate.")
+				: new(result.IsBool ? thin ? _checkMark : $"{_checkMark} {result}" : $"= {_source.FormatValue()}", null, $"{_source.FormatValue()}\nClick to remove the result.");
+			GUI.color = GetResultColor(result, originalColor);
 
-			if (GUI.Button(rect, GetEvaluationContent(_source, thin), thin ? EditorStyles.miniButton : SmallButtonsStyle))
+			if (GUI.Button(rect, content, thin ? EditorStyles.miniButton : SmallButtonsStyle))
 			{
-				if (_source.HasEvaluated)
+				if (result.IsValid)
 					_source.ClearEvaluationData();
 				else
-					_source.EvaluateBoxed();
+					_source.EvaluateForInspector();
 
 				_itemsProperty.serializedObject.ApplyModifiedProperties();
 			}
@@ -545,12 +747,11 @@ namespace SeriaLogic.Editor
 			GUI.color = originalColor;
 		}
 
-		static void EnsureAtLeastOneItem(SerializedProperty itemsProperty)
+		void EnsureAtLeastOneItem()
 		{
-			if (itemsProperty == null) return;
-			if (itemsProperty.arraySize > 0) return;
-			itemsProperty.InsertArrayElementAtIndex(0);
-			itemsProperty.serializedObject.ApplyModifiedProperties();
+			if (_itemsProperty.arraySize > 0) return;
+			AddItem(_itemsProperty);
+			_itemsProperty.serializedObject.ApplyModifiedProperties();
 		}
 	}
 }

@@ -57,11 +57,6 @@ public readonly struct Number
 
 	public static Number Power(Number a, Number b) => new(Mathf.Pow(a._float, b._float));
 
-	/// <summary>1 if both are other than 0, else 0.</summary>
-	public static Number And(Number a, Number b) => a._float != 0 && b._float != 0 ? 1 : 0;
-	/// <summary>1 if any of them is other than 0, else 0.</summary>
-	public static Number Or(Number a, Number b) => a._float != 0 || b._float != 0 ? 1 : 0;
-
 	public static Number Abs(Number a) => a.IsInt ? new(a._int < 0 ? -a._int : a._int) : new(Mathf.Abs(a._float));
 	/// <summary>-1, 0 or 1. Unlike Mathf.Sign, it is 0 for 0.</summary>
 	public static Number Sign(Number a) => a._float > 0 ? 1 : a._float < 0 ? -1 : 0;
@@ -72,7 +67,8 @@ public readonly struct Number
 
 	public static Number Min(Number a, Number b) => IsLess(b, a) ? b : a;
 	public static Number Max(Number a, Number b) => IsLess(a, b) ? b : a;
-	static bool IsLess(Number a, Number b) => a.IsInt && b.IsInt ? a._int < b._int : a._float < b._float;
+	public static bool IsLess(Number a, Number b) => a.IsInt && b.IsInt ? a._int < b._int : a._float < b._float;
+	public static bool IsEqual(Number a, Number b) => a.IsInt && b.IsInt ? a._int == b._int : a._float == b._float;
 
 	public override string ToString() =>
 		IsInt ? _int.ToString(CultureInfo.InvariantCulture) : _float.ToString(CultureInfo.InvariantCulture);

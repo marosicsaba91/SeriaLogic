@@ -1,36 +1,63 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
+using UnityEngine;
+using UnityEngine.Serialization;
 
 namespace SeriaLogic;
 
 /// <summary>
 /// An expression set up in the Inspector: rows of objects or constants, joined with operators and brackets.
-/// This part follows the change sources of the rows.
+/// This part calculates it, and follows the change sources of the rows.
 /// </summary>
 [Serializable]
 public abstract class ExpressionSource
 {
+	[FormerlySerializedAs("conditions")] public ExpressionRow[] items = [];
+
 	HashSet<IChanging> _changeSources;
 
 	protected bool IsFollowingChanges => _changeSources != null;
-	protected abstract ExpressionItem[] Items { get; }
-
 	public abstract bool HasEvaluated { get; }
 
-	// For the Inspector, that doesn't know the type of the value
-	internal abstract object BoxedResult { get; }
-	internal abstract void EvaluateBoxed();
+	// For the Inspector -------------
+
+	/// <summary>The last result, before it is turned into the type of the source. Invalid if there is none.</summary>
+	internal ExpressionValue LastResult { get; private protected set; }
+	/// <summary>The results of the brackets, in the order they open and in the order they close.</summary>
+	internal readonly List<ExpressionValue> startBracketResults = new();
+	internal readonly List<ExpressionValue> endBracketResults = new();
+
+	internal abstract ResultType ValueType { get; }
+	internal abstract void EvaluateForInspector();
+	/// <summary>The last result in the type of the source.</summary>
+	internal string FormatValue() => ValueType == ResultType.Int ? LastResult.As(ResultType.Int).ToString() : LastResult.ToString();
+
+	/// <summary>Finds the parts that can't be calculated because of their types, without reading any object.</summary>
+	internal ExpressionCheck Check()
+	{
+		ExpressionCheck check = new();
+		ExpressionValue result = Calculate(check);
+		if (result.IsValid && !IsAccepted(result)) check.MarkRows(0, items.Length - 1);
+		return check;
+	}
+
+	protected bool IsAccepted(ExpressionValue result) => ValueType == ResultType.Bool ? result.IsBool : result.IsNumber;
+
+	// -------------
 
 	public virtual void ClearEvaluationData()
 	{
-		foreach (ExpressionItem item in Items)
-			item.ClearEvaluationData();
+		foreach (ExpressionRow item in items)
+			item.LastResult = default;
+		startBracketResults.Clear();
+		endBracketResults.Clear();
+		LastResult = default;
 	}
 
 	public void FindAllPossibleChangeSources(HashSet<IChanging> changeSourcesToListen)
 	{
-		foreach (ExpressionItem item in Items)
+		foreach (ExpressionRow item in items)
 			if (item.conditionProvider != null && item.conditionProvider is IChangingObjectProvider provider)
 				provider.CollectChangingObjects(changeSourcesToListen);
 	}
@@ -76,13 +103,175 @@ public abstract class ExpressionSource
 			changeSource.StateChanged -= OnAnyValueChanged;
 		_changeSources = null;
 	}
+
+	readonly struct Operand
+	{
+		public readonly ExpressionValue value;
+		public readonly int first, last; // Rows
+
+		public Operand(ExpressionValue value, int first, int last)
+		{
+			this.value = value;
+			this.first = first;
+			this.last = last;
+		}
+	}
+
+	/// <param name="check">Null to evaluate the rows. Otherwise only the types are calculated, and the errors are added to it.</param>
+	private protected ExpressionValue Calculate(ExpressionCheck check)
+	{
+		if (items.Length == 0) return default;
+		if (items.Length == 1 && items[0].startBrackets == 0) return EvaluateRow(0);
+
+		if (check == null)
+		{
+			startBracketResults.Clear();
+			endBracketResults.Clear();
+		}
+
+		List<Operand> operands = new();
+		Stack<int> pending = new(); // Operators as the index of their row, opening brackets as ~index
+		List<Operator> separators = new();
+		int startBracketCount = 0;
+		int openBracketCount = 0;
+
+		for (int i = 0; i < items.Length; i++)
+		{
+			for (int b = 0; b < items[i].startBrackets; b++, openBracketCount++)
+				pending.Push(~startBracketCount++);
+
+			operands.Add(new(EvaluateRow(i), i, i));
+
+			// Extra closing brackets are ignored
+			for (int b = 0; b < items[i].endBrackets && openBracketCount > 0; b++, openBracketCount--)
+				CloseBracket();
+
+			if (i == items.Length - 1) break;
+
+			while (pending.TryPeek(out int previous) && previous >= 0 && !ExpressionOperations.IsSeparator(items[previous].operation) &&
+				ExpressionOperations.IsAppliedFirst(items[previous].operation, items[i].operation))
+				ApplyLast();
+			pending.Push(i);
+		}
+
+		// Unclosed brackets end with the expression
+		for (; openBracketCount > 0; openBracketCount--)
+			CloseBracket();
+
+		return FinishValues(ExpressionFunction.None).value;
+
+		ExpressionValue EvaluateRow(int index)
+		{
+			ExpressionRow row = items[index];
+			ExpressionValue value = check == null ? row.Evaluate() : row.Sample();
+			if (check == null) row.LastResult = value;
+			else if (!value.IsValid) check.MarkRows(index, index);
+			return value;
+		}
+
+		void CloseBracket()
+		{
+			int bracket = FindOpenBracket();
+			ExpressionFunction function = GetFunction(bracket);
+			Operand result = FinishValues(function);
+			pending.Pop();
+			operands.Add(result);
+
+			if (check == null)
+			{
+				while (startBracketResults.Count <= bracket) startBracketResults.Add(default);
+				startBracketResults[bracket] = result.value;
+				endBracketResults.Add(result.value);
+			}
+			else if (!result.value.IsValid && function != ExpressionFunction.None)
+			{
+				check.MarkRows(result.first, result.last);
+				check.StartBrackets.Add(bracket);
+			}
+		}
+
+		int FindOpenBracket()
+		{
+			foreach (int entry in pending)
+				if (entry < 0) return ~entry;
+			throw new InvalidOperationException();
+		}
+
+		// Calculates everything since the last opening bracket, and takes it off the operands.
+		Operand FinishValues(ExpressionFunction function)
+		{
+			separators.Clear();
+			while (pending.TryPeek(out int row) && row >= 0)
+			{
+				if (ExpressionOperations.IsSeparator(items[row].operation))
+					separators.Add(items[pending.Pop()].operation);
+				else
+					ApplyLast();
+			}
+			separators.Reverse();
+
+			int start = operands.Count - separators.Count - 1;
+			ExpressionValue[] values = new ExpressionValue[separators.Count + 1];
+			bool areValid = true;
+			for (int i = 0; i < values.Length; i++)
+			{
+				values[i] = operands[start + i].value;
+				areValid &= values[i].IsValid;
+			}
+
+			Operand result = new(ExpressionOperations.Call(function, values, CollectionsMarshal.AsSpan(separators)),
+				operands[start].first, operands[^1].last);
+			if (areValid && !result.value.IsValid) check?.MarkRows(result.first, result.last);
+			operands.RemoveRange(start, values.Length);
+			return result;
+		}
+
+		void ApplyLast()
+		{
+			Operand b = operands[^1];
+			operands.RemoveAt(operands.Count - 1);
+			Operand a = operands[^1];
+			Operator operation = items[pending.Pop()].operation;
+			ExpressionValue result = ExpressionOperations.Apply(operation, a.value, b.value);
+			operands[^1] = new(result, a.first, b.last);
+
+			if (check == null) return;
+			if (a.value.IsValid && b.value.IsValid && !result.IsValid) check.MarkRows(a.first, b.last);
+			if (operation is not (Operator.Equal or Operator.NotEqual)) return;
+			if (a.first == a.last && b.value.EnumType != null) check.ComparedEnums[a.first] = b.value.EnumType;
+			if (b.first == b.last && a.value.EnumType != null) check.ComparedEnums[b.first] = a.value.EnumType;
+		}
+	}
+
+	ExpressionFunction GetFunction(int startBracketIndex)
+	{
+		foreach (ExpressionRow item in items)
+		{
+			if (startBracketIndex < item.startBrackets) return item.GetStartFunction(startBracketIndex);
+			startBracketIndex -= item.startBrackets;
+		}
+		return ExpressionFunction.None;
+	}
+}
+
+/// <summary>What <see cref="ExpressionSource.Check"/> finds.</summary>
+class ExpressionCheck
+{
+	public readonly HashSet<int> Rows = new();
+	public readonly HashSet<int> StartBrackets = new();
+	/// <summary>The enum type on the other side of the == or != of a row.</summary>
+	public readonly Dictionary<int, Type> ComparedEnums = new();
+
+	public void MarkRows(int first, int last)
+	{
+		for (int i = first; i <= last; i++) Rows.Add(i);
+	}
 }
 
 /// <summary>Evaluates the rows, and raises the events of the value.</summary>
 /// <typeparam name="TValue">The type of the final value.</typeparam>
-/// <typeparam name="TOperand">The type the operators work with.</typeparam>
 [Serializable]
-public abstract class ExpressionSource<TValue, TOperand> : ExpressionSource
+public abstract class ExpressionSource<TValue> : ExpressionSource
 {
 	public event Action<TValue> Evaluated;
 	Action<TValue> _onValueChangedTo;
@@ -101,8 +290,7 @@ public abstract class ExpressionSource<TValue, TOperand> : ExpressionSource
 	/// </summary>
 	public TValue Value => _hasEvaluated && _isResultFollowed ? _lastEvaluationResult : Evaluate();
 
-	internal override object BoxedResult => _lastEvaluationResult;
-	internal override void EvaluateBoxed() => Evaluate();
+	internal override void EvaluateForInspector() => Evaluate();
 
 	/// <summary>Raised with the new value when it changes.</summary>
 	public event Action<TValue> ValueChangedTo
@@ -146,7 +334,6 @@ public abstract class ExpressionSource<TValue, TOperand> : ExpressionSource
 	public override void ClearEvaluationData()
 	{
 		base.ClearEvaluationData();
-		ClearBracketResults();
 		_hasEvaluated = false;
 		_lastEvaluationResult = default;
 	}
@@ -157,7 +344,12 @@ public abstract class ExpressionSource<TValue, TOperand> : ExpressionSource
 	{
 		RefreshChangeSourceSubscriptions();
 
-		TValue result = ToValue(EvaluateExpression());
+		LastResult = Calculate(null);
+		TValue result = default;
+		if (IsAccepted(LastResult))
+			result = ToValue(LastResult);
+		else if (items.Length > 0)
+			Debug.LogError($"A {GetType().Name} can't be calculated, because the types in it don't fit. The Inspector shows them in red.");
 
 		_isResultFollowed = IsFollowingChanges;
 		Evaluated?.Invoke(result);
@@ -175,96 +367,6 @@ public abstract class ExpressionSource<TValue, TOperand> : ExpressionSource
 		_onValueChanged?.Invoke();
 	}
 
-	// -------------
-
-	protected abstract TValue ToValue(TOperand result);
-	protected abstract TOperand EvaluateItem(int index);
-
-	/// <summary>Calculates with the operator that follows the row.</summary>
-	protected abstract TOperand Apply(int operatorRow, TOperand a, TOperand b);
-
-	/// <summary>Whether the operator after the left row is calculated before the one after the right row.</summary>
-	protected abstract bool IsAppliedFirst(int leftOperatorRow, int rightOperatorRow);
-
-	/// <summary>Whether the operator after the row separates the values of a bracket, instead of calculating with them.</summary>
-	protected virtual bool IsSeparator(int operatorRow) => false;
-
-	/// <summary>The result of a bracket: its first value, unless it does something with them.</summary>
-	/// <param name="startBracketIndex">Counts every opening bracket of the expression.</param>
-	/// <param name="values">At least one, more only if there are separators.</param>
-	protected virtual TOperand EvaluateBracket(int startBracketIndex, ReadOnlySpan<TOperand> values) => values[0];
-
-	protected virtual void ClearBracketResults() { }
-
-	TOperand EvaluateExpression()
-	{
-		ExpressionItem[] items = Items;
-		if (items.Length == 0) return default;
-		if (items.Length == 1 && items[0].startBrackets == 0) return EvaluateItem(0);
-
-		ClearBracketResults();
-		List<TOperand> operands = new();
-		Stack<int> pending = new(); // Operators as the index of their row, opening brackets as ~index
-		int startBracketCount = 0;
-		int openBracketCount = 0;
-
-		for (int i = 0; i < items.Length; i++)
-		{
-			for (int b = 0; b < items[i].startBrackets; b++, openBracketCount++)
-				pending.Push(~startBracketCount++);
-
-			operands.Add(EvaluateItem(i));
-
-			// Extra closing brackets are ignored
-			for (int b = 0; b < items[i].endBrackets && openBracketCount > 0; b++, openBracketCount--)
-				CloseBracket();
-
-			if (i == items.Length - 1) break;
-
-			while (pending.TryPeek(out int previous) && previous >= 0 && !IsSeparator(previous) && IsAppliedFirst(previous, i))
-				ApplyLast();
-			pending.Push(i);
-		}
-
-		// Unclosed brackets end with the expression
-		for (; openBracketCount > 0; openBracketCount--)
-			CloseBracket();
-
-		FinishValues();
-		return operands[0];
-
-		void CloseBracket()
-		{
-			int valueCount = FinishValues();
-			int first = operands.Count - valueCount;
-			TOperand result = EvaluateBracket(~pending.Pop(), CollectionsMarshal.AsSpan(operands)[first..]);
-			operands.RemoveRange(first, valueCount);
-			operands.Add(result);
-		}
-
-		// Calculates everything since the last opening bracket. Returns how many values that leaves.
-		int FinishValues()
-		{
-			int separatorCount = 0;
-			while (pending.TryPeek(out int row) && row >= 0)
-			{
-				if (IsSeparator(row))
-				{
-					pending.Pop();
-					separatorCount++;
-				}
-				else
-					ApplyLast();
-			}
-
-			return separatorCount + 1;
-		}
-
-		void ApplyLast()
-		{
-			TOperand b = operands[^1];
-			operands.RemoveAt(operands.Count - 1);
-			operands[^1] = Apply(pending.Pop(), operands[^1], b);
-		}
-	}
+	/// <summary>Turns an accepted result into the type of the source.</summary>
+	protected abstract TValue ToValue(ExpressionValue result);
 }

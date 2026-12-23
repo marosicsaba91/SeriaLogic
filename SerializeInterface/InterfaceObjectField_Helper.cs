@@ -17,10 +17,11 @@ namespace SeriaLogic.Editor
 		public static GUIStyle RightAlignedMiniLabel => _rightAlignedMiniLabel ??= new(EditorStyles.miniLabel)
 		{ alignment = TextAnchor.MiddleRight };
 
-		public static Object DrawObjectFieldWithDropdown(Rect position, SerializedProperty property, Type interfaceType, ObjectType objectType) =>
-			DrawObjectFieldWithDropdown(position, null, property, interfaceType, objectType);
+		public static Object DrawObjectFieldWithDropdown(Rect position, SerializedProperty property, Type interfaceType, ObjectType objectType, Action onSelected = null) =>
+			DrawObjectFieldWithDropdown(position, null, property, interfaceType, objectType, onSelected);
 
-		public static Object DrawObjectFieldWithDropdown(Rect position, GUIContent label, SerializedProperty property, Type interfaceType, ObjectType objectType)
+		/// <param name="onSelected">Called after an object is chosen in the dropdown, which happens outside of the drawing.</param>
+		public static Object DrawObjectFieldWithDropdown(Rect position, GUIContent label, SerializedProperty property, Type interfaceType, ObjectType objectType, Action onSelected = null)
 		{
 			Rect valueRectRect = position;
 			if (label != null)
@@ -52,7 +53,7 @@ namespace SeriaLogic.Editor
 			GUI.color = new(1, 1, 1, 0);
 			if (GUI.Button(invisibleSearchButtonRect, GUIContent.none))
 			{
-				InterfaceObjectDropdown dropdown = new(new AdvancedDropdownState(), property, resolvedInterfaceType, objectType);
+				InterfaceObjectDropdown dropdown = new(new AdvancedDropdownState(), property, resolvedInterfaceType, objectType, onSelected);
 				dropdown.Show(valueRectRect);
 			}
 			GUI.color = originalColor;
@@ -102,11 +103,10 @@ namespace SeriaLogic.Editor
 			return currentValue;
 		}
 
-		/// <summary>Whether a field of the interface takes the type: it implements it, or a state conversion or automatic condition covers it.</summary>
+		/// <summary>Whether a field of the interface takes the type: it implements it, a state conversion covers it, or the expressions can use it.</summary>
 		internal static bool Fits(Type interfaceType, Type type) =>
 			StateConversion.Accepted(interfaceType).Any(t => t.IsAssignableFrom(type)) ||
-			interfaceType == typeof(IParameterizedCondition) && BoolSourceDrawer.ExtractParameterType(type) != null ||
-			interfaceType == typeof(INumberExpressionItem) && NumberSourceDrawer.IsNumberState(type);
+			interfaceType == typeof(IExpressionItem) && ExpressionConversions.GetTypes(type).Length > 0;
 
 		static Type ResolveInterfaceType(Type type)
 		{

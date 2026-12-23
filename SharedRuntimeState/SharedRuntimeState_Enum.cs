@@ -7,7 +7,7 @@ namespace SeriaLogic
 {
 	[NoAutoStaticsCleanup]
 	[MovedFrom(true, sourceNamespace: "SeriaLogic", sourceAssembly: "Assembly-CSharp", sourceClassName: "EnumVariableMb")]
-	public abstract class SharedRuntimeState_Enum<TEnum> : SharedRuntimeState<TEnum>, IValue<int>, IValue<float>, IEnum
+	public abstract class SharedRuntimeState_Enum<TEnum> : SharedRuntimeState<TEnum>, ISecondaryValue<int>, ISecondaryValue<float>, IEnum
 		where TEnum : unmanaged, Enum
 	{
 		public int IntValue
@@ -50,7 +50,7 @@ namespace SeriaLogic
 
 	[NoAutoStaticsCleanup]
 	[MovedFrom(true, sourceNamespace: "SeriaLogic", sourceAssembly: "Assembly-CSharp", sourceClassName: "EnumVariableSo")]
-	public abstract class SharedRuntimeGlobalState_Enum<TEnum> : SharedRuntimeGlobalState<TEnum>, IValue<int>, IValue<float>, IEnum
+	public abstract class SharedRuntimeGlobalState_Enum<TEnum> : SharedRuntimeGlobalState<TEnum>, ISecondaryValue<int>, ISecondaryValue<float>, IEnum
 		where TEnum : unmanaged, Enum
 	{
 		public int IntValue

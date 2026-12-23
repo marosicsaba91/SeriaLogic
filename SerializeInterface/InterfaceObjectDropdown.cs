@@ -23,12 +23,14 @@ namespace SeriaLogic.Editor
 		readonly Type _interfaceType;
 		readonly ObjectType _objectType;
 		readonly SerializedProperty _targetProperty;
+		readonly Action _onSelected;
 
-		public InterfaceObjectDropdown(AdvancedDropdownState state, SerializedProperty targetProperty, Type interfaceType, ObjectType objectType) : base(state)
+		public InterfaceObjectDropdown(AdvancedDropdownState state, SerializedProperty targetProperty, Type interfaceType, ObjectType objectType, Action onSelected = null) : base(state)
 		{
 			_interfaceType = interfaceType;
 			_objectType = objectType;
 			_targetProperty = targetProperty;
+			_onSelected = onSelected;
 			minimumSize = new Vector2(260, 320);
 		}
 
@@ -91,6 +93,7 @@ namespace SeriaLogic.Editor
 
 			property.objectReferenceValue = typedItem.Target;
 			so.ApplyModifiedProperties();
+			_onSelected?.Invoke();
 		}
 
 		static IEnumerable<Object> GetComponentCandidates(Type interfaceType)
@@ -143,7 +146,7 @@ namespace SeriaLogic.Editor
 			// Unity's TypeCache: Assembly.GetTypes() throws for an assembly whose references can't load (e.g. Mono.Cecil).
 			List<Type> types;
 
-			// Support for generic interface definitions (e.g., IParameterizedCondition<>)
+			// Support for generic interface definitions (e.g., IValue<>)
 			if (interfaceType.IsGenericTypeDefinition)
 			{
 				types =
