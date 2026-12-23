@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Runtime.InteropServices;
 using UnityEngine;
 using UnityEngine.Serialization;
 
@@ -131,7 +130,6 @@ public abstract class ExpressionSource
 
 		List<Operand> operands = new();
 		Stack<int> pending = new(); // Operators as the index of their row, opening brackets as ~index
-		List<Operator> separators = new();
 		int startBracketCount = 0;
 		int openBracketCount = 0;
 
@@ -148,7 +146,7 @@ public abstract class ExpressionSource
 
 			if (i == items.Length - 1) break;
 
-			while (pending.TryPeek(out int previous) && previous >= 0 && !ExpressionOperations.IsSeparator(items[previous].operation) &&
+			while (pending.TryPeek(out int previous) && previous >= 0 &&
 				ExpressionOperations.IsAppliedFirst(items[previous].operation, items[i].operation))
 				ApplyLast();
 			pending.Push(i);
@@ -200,18 +198,20 @@ public abstract class ExpressionSource
 		// Calculates everything since the last opening bracket, and takes it off the operands.
 		Operand FinishValues(ExpressionFunction function)
 		{
-			separators.Clear();
+			int valueCount = 1;
 			while (pending.TryPeek(out int row) && row >= 0)
 			{
-				if (ExpressionOperations.IsSeparator(items[row].operation))
-					separators.Add(items[pending.Pop()].operation);
-				else
+				if (items[row].operation != Operator.Comma)
+				{
 					ApplyLast();
+					continue;
+				}
+				pending.Pop();
+				valueCount++;
 			}
-			separators.Reverse();
 
-			int start = operands.Count - separators.Count - 1;
-			ExpressionValue[] values = new ExpressionValue[separators.Count + 1];
+			int start = operands.Count - valueCount;
+			ExpressionValue[] values = new ExpressionValue[valueCount];
 			bool areValid = true;
 			for (int i = 0; i < values.Length; i++)
 			{
@@ -219,8 +219,7 @@ public abstract class ExpressionSource
 				areValid &= values[i].IsValid;
 			}
 
-			Operand result = new(ExpressionOperations.Call(function, values, CollectionsMarshal.AsSpan(separators)),
-				operands[start].first, operands[^1].last);
+			Operand result = new(ExpressionOperations.Call(function, values), operands[start].first, operands[^1].last);
 			if (areValid && !result.value.IsValid) check?.MarkRows(result.first, result.last);
 			operands.RemoveRange(start, values.Length);
 			return result;
@@ -232,6 +231,18 @@ public abstract class ExpressionSource
 			operands.RemoveAt(operands.Count - 1);
 			Operand a = operands[^1];
 			Operator operation = items[pending.Pop()].operation;
+			if (operation == Operator.Else && pending.TryPeek(out int previous) && previous >= 0 && items[previous].operation == Operator.Then)
+			{
+				pending.Pop();
+				operands.RemoveAt(operands.Count - 1);
+				Operand condition = operands[^1];
+				ExpressionValue chosen = ExpressionOperations.ApplyTernary(condition.value, a.value, b.value);
+				operands[^1] = new(chosen, condition.first, b.last);
+				if (condition.value.IsValid && a.value.IsValid && b.value.IsValid && !chosen.IsValid) check?.MarkRows(condition.first, b.last);
+				return;
+			}
+
+			// A ? or : without its pair gives an invalid value here
 			ExpressionValue result = ExpressionOperations.Apply(operation, a.value, b.value);
 			operands[^1] = new(result, a.first, b.last);
 

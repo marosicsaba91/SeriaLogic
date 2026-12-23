@@ -43,44 +43,37 @@ static class ExpressionOperations
 	{
 		int leftPrecedence = Precedence(left);
 		int rightPrecedence = Precedence(right);
-		return leftPrecedence > rightPrecedence || leftPrecedence == rightPrecedence && left != Operator.Power; // 2 ^ 3 ^ 2 is 2 ^ (3 ^ 2)
+		if (leftPrecedence != rightPrecedence) return leftPrecedence > rightPrecedence;
+		return left switch
+		{
+			Operator.Power => false, // 2 ^ 3 ^ 2 is 2 ^ (3 ^ 2)
+			Operator.Else => right == Operator.Else, // a ? b : c ? d : e is a ? b : (c ? d : e), but a ? b ? c : d : e is a ? (b ? c : d) : e
+			Operator.Then or Operator.Comma => false,
+			_ => true
+		};
 	}
 
 	static int Precedence(Operator operation) => operation switch
 	{
-		Operator.Power => 6,
-		Operator.Multiply or Operator.Divide or Operator.Modulo => 5,
-		Operator.Add or Operator.Subtract => 4,
-		Operator.Greater or Operator.Less or Operator.GreaterOrEqual or Operator.LessOrEqual => 3,
-		Operator.Equal or Operator.NotEqual => 2,
-		Operator.And or Operator.Or => 1, // The same for both, unlike in C#
+		Operator.Power => 7,
+		Operator.Multiply or Operator.Divide or Operator.Modulo => 6,
+		Operator.Add or Operator.Subtract => 5,
+		Operator.Greater or Operator.Less or Operator.GreaterOrEqual or Operator.LessOrEqual => 4,
+		Operator.Equal or Operator.NotEqual => 3,
+		Operator.And or Operator.Or => 2, // The same for both, unlike in C#
+		Operator.Then or Operator.Else => 1,
 		_ => 0
 	};
 
-	public static bool IsSeparator(Operator operation) => operation is Operator.Comma or Operator.Then or Operator.Else;
+	/// <summary>Whether the function can have more values, separated by commas.</summary>
+	public static bool TakesMoreValues(ExpressionFunction function) => function is ExpressionFunction.Min or ExpressionFunction.Max;
 
-	/// <summary>Whether the operator can separate the values of the function.</summary>
-	public static bool IsSeparatorOf(Operator operation, ExpressionFunction function) => function switch
-	{
-		ExpressionFunction.Min or ExpressionFunction.Max => operation == Operator.Comma,
-		ExpressionFunction.Ternary => operation is Operator.Then or Operator.Else,
-		_ => false
-	};
-
-	/// <param name="separators">The ones between the values, one less than the values.</param>
-	public static ExpressionValue Call(ExpressionFunction function, ReadOnlySpan<ExpressionValue> values, ReadOnlySpan<Operator> separators)
+	public static ExpressionValue Call(ExpressionFunction function, ReadOnlySpan<ExpressionValue> values)
 	{
 		foreach (ExpressionValue value in values)
 			if (!value.IsValid) return default;
 
-		if (function == ExpressionFunction.Ternary)
-			return separators.Length == 2 && separators[0] == Operator.Then && separators[1] == Operator.Else && values[0].IsBool
-				? Choose(values[0].IsTrue, values[1], values[2])
-				: default;
-
-		foreach (Operator separator in separators)
-			if (!IsSeparatorOf(separator, function)) return default;
-
+		if (values.Length > 1 && !TakesMoreValues(function)) return default;
 		if (function == ExpressionFunction.None) return values[0];
 
 		foreach (ExpressionValue value in values)
@@ -98,6 +91,10 @@ static class ExpressionOperations
 			_ => default(ExpressionValue)
 		};
 	}
+
+	/// <summary>condition ? a : b</summary>
+	public static ExpressionValue ApplyTernary(ExpressionValue condition, ExpressionValue a, ExpressionValue b) =>
+		condition.IsBool && a.IsValid && b.IsValid ? Choose(condition.IsTrue, a, b) : default;
 
 	// The type can't depend on which value is chosen, so an int next to a float is a float.
 	static ExpressionValue Choose(bool condition, ExpressionValue a, ExpressionValue b)

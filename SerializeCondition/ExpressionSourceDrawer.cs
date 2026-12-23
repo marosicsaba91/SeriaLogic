@@ -21,9 +21,11 @@ namespace SeriaLogic.Editor
 		static readonly Color _falseYellow = new(1f, 0.85f, 0.3f);
 
 		const float _singleLineHeight = 18f;
-		const float _spacing = 1;
+		const float _verticalSpacing = 1;
+		const float _spacing = IExpressionParams.Spacing;
 
-		const float _indentSize = 14f;
+		const float _buttonWidth = 16f; // Of operators and brackets
+		const float _indentSize = _buttonWidth + _spacing;
 		const float _addButtonWidth = 18f;
 		const float _constantMinWidth = 70f;
 		const float _constantMaxWidth = 100f;
@@ -32,7 +34,7 @@ namespace SeriaLogic.Editor
 		const string _checkMark = "✔";
 
 		// In the order of Operator. The menu has a U+2215 and a U+FF06, as it could take the usual ones for commands.
-		static readonly string[] _operatorLabels = ["|", "&", "+", "-", "*", "/", "%", "^", "=", "≠", ">", "<", "≥", "≤", ",", "?", ":"];
+		static readonly string[] _operatorLabels = ["|", "&", "+", "-", "×", "/", "%", "^", "=", "≠", ">", "<", "≥", "≤", ",", "?", ":"];
 		static readonly string[] _operatorNames =
 		[
 			"Or", "And", "Add", "Subtract", "Multiply", "Divide", "Modulo", "Power",
@@ -83,8 +85,8 @@ namespace SeriaLogic.Editor
 			_clearData = false;
 			if (_itemsProperty.arraySize == 1)
 			{
-				Rect addButtonRect = position.SliceOut(_addButtonWidth, Side.Right);
-				Rect evaluateButtonRect = position.SliceOut(_source.ValueType == ResultType.Bool ? 24 : 50, Side.Right);
+				Rect addButtonRect = position.SliceOut(_addButtonWidth, _spacing, Side.Right);
+				Rect evaluateButtonRect = position.SliceOut(_source.ValueType == ResultType.Bool ? 24 : 50, _spacing, Side.Right);
 				Rect elementRect = position;
 				DrawEvaluateButton(evaluateButtonRect, thin: true);
 				DrawElement(elementRect, 0, false, false);
@@ -100,7 +102,7 @@ namespace SeriaLogic.Editor
 				// Draw summary and evaluate button on the top row
 
 				Rect evaluateButtonRect =
-					headerRect.SliceOut(120, Side.Right); // Skip space for add button to keep it aligned
+					headerRect.SliceOut(120, _spacing, Side.Right); // Skip space for add button to keep it aligned
 				DrawEvaluateButton(evaluateButtonRect, thin: false);
 				EditorGUI.LabelField(headerRect, $"{_itemsProperty.arraySize} rows");
 
@@ -189,7 +191,7 @@ namespace SeriaLogic.Editor
 			{
 				drawElementBackgroundCallback = (rect, index, isActive, isFocused) =>
 					ReorderableList.defaultBehaviours.DrawElementBackground(rect, index, isActive, isFocused, true),
-				elementHeightCallback = index => _singleLineHeight + (index == arraySize - 1 ? 0 : _spacing),
+				elementHeightCallback = index => _singleLineHeight + (index == arraySize - 1 ? 0 : _verticalSpacing),
 				drawElementCallback = DrawElement,
 				onSelectCallback = list => _itemsList.index = list.index,
 				onAddCallback = list =>
@@ -220,7 +222,7 @@ namespace SeriaLogic.Editor
 			if (isOutOfRange) return;
 
 			bool isLast = index == arraySize - 1;
-			rect = new(rect.x, rect.y - 1, rect.width, rect.height - (isLast ? 0 : _spacing));
+			rect = new(rect.x, rect.y - 1, rect.width, rect.height - (isLast ? 0 : _verticalSpacing));
 
 			SerializedProperty element = _itemsProperty.GetArrayElementAtIndex(index);
 			SerializedProperty providerProp = element.FindPropertyRelative(nameof(ExpressionRow.conditionProvider));
@@ -260,7 +262,7 @@ namespace SeriaLogic.Editor
 				for (int i = 0; i < startLabels.Length; i++)
 				{
 					startLabels[i] = GetBracketLabel(element, i);
-					startBracketsWidth += GetBracketWidth(startLabels[i]);
+					startBracketsWidth += GetBracketWidth(startLabels[i]) + _spacing;
 					hasFunction |= startLabels[i].Length > 1;
 				}
 
@@ -286,12 +288,12 @@ namespace SeriaLogic.Editor
 				}
 
 				rect.SliceOut(_indentSize * indent, Side.Left, addSpace: false);
-				Rect startBracketRect = rect.SliceOut(startBracketsWidth, Side.Left);
+				Rect startBracketRect = rect.SliceOut(startBracketsWidth, Side.Left, addSpace: false);
 				rect.SliceOut(_indentSize * (indent - currentItemEndBracketCount + currentItemStartBracketCount),
 					Side.Right,
 					addSpace: false);
 
-				Rect addBracketRect = startBracketRect.SliceOut(_indentSize, Side.Left, addSpace: false);
+				Rect addBracketRect = startBracketRect.SliceOut(_buttonWidth, _spacing, Side.Left);
 				if (IsRightClicked(addBracketRect))
 					ShowBracketMenu(element, -1);
 				else if (GUI.Button(addBracketRect, GUIContent.none))
@@ -302,7 +304,7 @@ namespace SeriaLogic.Editor
 
 				for (int i = 0; i < startLabels.Length; i++)
 				{
-					Rect bracketRect = startBracketRect.SliceOut(GetBracketWidth(startLabels[i]), Side.Left, addSpace: false);
+					Rect bracketRect = startBracketRect.SliceOut(GetBracketWidth(startLabels[i]), _spacing, Side.Left);
 					if (_check.StartBrackets.Contains(_startBracketIndex++)) GUI.color = _errorRed;
 					if (IsRightClicked(bracketRect))
 						ShowBracketMenu(element, i);
@@ -316,8 +318,8 @@ namespace SeriaLogic.Editor
 					GUI.color = originalColor;
 				}
 
-				Rect operationRect = isOnlyItem ? default : rect.SliceOut(_indentSize, Side.Right, addSpace: false);
-				Rect endBracketRect = rect.SliceOut(endBracketsWidth, Side.Right, addSpace: !isOnlyItem || endBracketsWidth > 0);
+				Rect operationRect = isOnlyItem ? default : rect.SliceOut(_buttonWidth, _spacing, Side.Right);
+				Rect endBracketRect = rect.SliceOut(endBracketsWidth, Side.Right, addSpace: false);
 
 				if (!isLast) DrawOperator(index, operationRect, operationProp);
 
@@ -326,7 +328,8 @@ namespace SeriaLogic.Editor
 				int endButtonCount = currentItemEndBracketCount + (canAddEndBracket ? 1 : 0);
 				for (int i = 0; i < endButtonCount; i++)
 				{
-					Rect bracketRect = endBracketRect.SliceOut(_indentSize, Side.Left, addSpace: false);
+					endBracketRect.xMin += _spacing;
+					Rect bracketRect = endBracketRect.SliceOut(_buttonWidth, Side.Left, addSpace: false);
 					bool isRemoveButton = i != currentItemEndBracketCount;
 
 					if (!isRemoveButton || tooManyEndBrackets)
@@ -355,19 +358,19 @@ namespace SeriaLogic.Editor
 
 			ExpressionValue result = _source.items[index].LastResult;
 			if (result.IsValid)
-				DrawCheckMark(rect.SliceOut(_markWidth, Side.Right), result);
+				DrawCheckMark(rect.SliceOut(_markWidth, _spacing, Side.Right), result);
 
 			bool isError = _check.Rows.Contains(index);
 			if (hasProvider && !_clearData)
 				isError |= !SyncConversion(element);
 
-			DrawTypeButton(rect.SliceOut(_typeButtonWidth, Side.Left), index, element);
+			DrawTypeButton(rect.SliceOut(_typeButtonWidth, _spacing, Side.Left), index, element);
 
 			object conversion = paramDataProp.managedReferenceValue;
 			Rect settingsRect = !hasProvider
-				? rect.SliceOut(Mathf.Clamp(rect.width * 0.25f, _constantMinWidth, _constantMaxWidth), Side.Right)
+				? rect.SliceOut(Mathf.Clamp(rect.width * 0.25f, _constantMinWidth, _constantMaxWidth), _spacing, Side.Right)
 				: HasSettings(conversion)
-					? rect.TrySliceOutInlineRect(conversion, SideX.Right, 0.25f, true)
+					? rect.TrySliceOutInlineRect(conversion, SideX.Right, 0.25f, _spacing)
 					: default;
 
 			if (isError) GUI.color = _errorRed;
@@ -563,7 +566,7 @@ namespace SeriaLogic.Editor
 		}
 
 		static bool CanUse(Operator operation, ExpressionFunction function) =>
-			!ExpressionOperations.IsSeparator(operation) || ExpressionOperations.IsSeparatorOf(operation, function);
+			operation != Operator.Comma || ExpressionOperations.TakesMoreValues(function);
 
 		/// <summary>The function whose bracket the operator after the row is directly in.</summary>
 		ExpressionFunction GetFunctionAround(int index)
@@ -595,7 +598,7 @@ namespace SeriaLogic.Editor
 			GenericMenu menu = new();
 			foreach (ExpressionFunction function in EnumMetadata<ExpressionFunction>.values)
 			{
-				if (function is ExpressionFunction.Abs or ExpressionFunction.Min or ExpressionFunction.Ternary) menu.AddSeparator("");
+				if (function is ExpressionFunction.Abs or ExpressionFunction.Min) menu.AddSeparator("");
 				string label = GetLabel(function);
 				menu.AddItem(new(label), label == current, new(FromMenu(() =>
 				{
@@ -649,7 +652,7 @@ namespace SeriaLogic.Editor
 		}
 
 		static float GetBracketWidth(string label) =>
-			label.Length == 1 ? _indentSize : CenteredLabelStyle.CalcSize(new(label)).x + 4;
+			label.Length == 1 ? _buttonWidth : CenteredLabelStyle.CalcSize(new(label)).x + 4;
 
 		bool IsRightClicked(Rect rect)
 		{
@@ -690,12 +693,11 @@ namespace SeriaLogic.Editor
 
 			Type paramType = managedObj.GetType();
 			FieldInfo[] allFields = paramType.GetFields(BindingFlags.Public | BindingFlags.Instance);
-			float spacing = EditorGUIUtility.standardVerticalSpacing;
-			float fieldWidth = (rect.width - (allFields.Length - 1) * spacing) / allFields.Length;
+			float fieldWidth = (rect.width - (allFields.Length - 1) * _spacing) / allFields.Length;
 			foreach (FieldInfo field in allFields)
 			{
 				SerializedProperty prop = property.FindPropertyRelative(field.Name);
-				EditorGUI.PropertyField(rect.SliceOut(fieldWidth, Side.Left), prop, GUIContent.none);
+				EditorGUI.PropertyField(rect.SliceOut(fieldWidth, _spacing, Side.Left), prop, GUIContent.none);
 			}
 		}
 

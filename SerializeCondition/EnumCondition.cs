@@ -38,7 +38,7 @@ namespace SeriaLogic
 		public void Draw(Rect rect)
 		{
 #if UNITY_EDITOR
-			if (GUI.Button(rect.SliceOut(30, Side.Left), isNegated ? "not" : "is", GUI.skin.button))
+			if (GUI.Button(rect.SliceOut(30, IExpressionParams.Spacing, Side.Left), isNegated ? "not" : "is", GUI.skin.button))
 				isNegated = !isNegated;
 
 			if (_shortStateNames.Length == 0)

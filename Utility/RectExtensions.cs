@@ -199,7 +199,7 @@ namespace SeriaLogic.Editor
 			object property,
 			SideX direction,
 			float relativeSize,
-			bool addSpace)
+			float spacing)
 		{
 			if (property == null)
 				return new(rect.x, rect.y, 0, rect.height);
@@ -212,13 +212,10 @@ namespace SeriaLogic.Editor
 				max = inline.MaxWidth();
 			}
 
-			float w = rect.width;
-			if (addSpace)
-				w -= UnityEditor.EditorGUIUtility.standardVerticalSpacing;
-			w *= Mathf.Clamp01(relativeSize);
+			float w = (rect.width - spacing) * Mathf.Clamp01(relativeSize);
 			w = Mathf.Clamp(w, min, max);
 			Side side = direction == SideX.Left ? Side.Left : Side.Right;
-			return rect.SliceOut(w, side, addSpace);
+			return rect.SliceOut(w, spacing, side);
 		}
 	}
 }

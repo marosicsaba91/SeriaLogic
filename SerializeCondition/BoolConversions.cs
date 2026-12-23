@@ -21,7 +21,7 @@ public class BoolAsInt : IExpressionConversion, IExpressionParams
 #if UNITY_EDITOR
 		float labelWidth = EditorGUIUtility.labelWidth;
 		EditorGUIUtility.labelWidth = 12;
-		whenTrue = EditorGUI.IntField(rect.SliceOut((rect.width - 2) / 2, Side.Left), "T", whenTrue);
+		whenTrue = EditorGUI.IntField(rect.SliceOut((rect.width - IExpressionParams.Spacing) / 2, IExpressionParams.Spacing, Side.Left), "T", whenTrue);
 		whenFalse = EditorGUI.IntField(rect, "F", whenFalse);
 		EditorGUIUtility.labelWidth = labelWidth;
 #endif
@@ -42,7 +42,7 @@ public class BoolAsFloat : IExpressionConversion, IExpressionParams
 #if UNITY_EDITOR
 		float labelWidth = EditorGUIUtility.labelWidth;
 		EditorGUIUtility.labelWidth = 12;
-		whenTrue = EditorGUI.FloatField(rect.SliceOut((rect.width - 2) / 2, Side.Left), "T", whenTrue);
+		whenTrue = EditorGUI.FloatField(rect.SliceOut((rect.width - IExpressionParams.Spacing) / 2, IExpressionParams.Spacing, Side.Left), "T", whenTrue);
 		whenFalse = EditorGUI.FloatField(rect, "F", whenFalse);
 		EditorGUIUtility.labelWidth = labelWidth;
 #endif

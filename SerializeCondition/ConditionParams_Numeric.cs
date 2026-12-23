@@ -23,7 +23,7 @@ public class ConditionParams_Float : IExpressionConversion, IExpressionParams
 	{
 #if UNITY_EDITOR
 		conditionType = (NumericConditionOperation)UnityEditor.EditorGUI.Popup(
-			rect.SliceOut(30, Side.Left),
+			rect.SliceOut(30, IExpressionParams.Spacing, Side.Left),
 			(int)conditionType,
 			NumericConditionTypeUtil.shortNames,
 			GUI.skin.button);
@@ -47,7 +47,7 @@ public class ConditionParams_Int : IExpressionConversion, IExpressionParams
 	{
 #if UNITY_EDITOR
 		conditionType = (NumericConditionOperation)UnityEditor.EditorGUI.Popup(
-			rect.SliceOut(30, Side.Left),
+			rect.SliceOut(30, IExpressionParams.Spacing, Side.Left),
 			(int)conditionType,
 			NumericConditionTypeUtil.shortNames,
 			GUI.skin.button);

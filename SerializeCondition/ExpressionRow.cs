@@ -13,14 +13,14 @@ public enum Operator
 	Equal, NotEqual, Greater, Less, GreaterOrEqual, LessOrEqual,
 	/// <summary>Separates the values of Min and Max.</summary>
 	Comma,
-	/// <summary>Follows the condition of a Ternary.</summary>
+	/// <summary>The ? of condition ? a : b.</summary>
 	Then,
-	/// <summary>Separates the two values of a Ternary.</summary>
+	/// <summary>The : of condition ? a : b.</summary>
 	Else
 }
 
-/// <summary>What an opening bracket does with the values inside. Sin and Cos take degrees. 8 was Select.</summary>
-public enum ExpressionFunction { None, Abs, Sin, Cos, Sign, Round, Min, Max, Ternary = 9 }
+/// <summary>What an opening bracket does with the values inside. Sin and Cos take degrees. 8 was Select, 9 was Ternary.</summary>
+public enum ExpressionFunction { None, Abs, Sin, Cos, Sign, Round, Min, Max }
 
 /// <summary>One row of an <see cref="ExpressionSource"/>: an object or a constant, and the operator after it.</summary>
 [Serializable]
