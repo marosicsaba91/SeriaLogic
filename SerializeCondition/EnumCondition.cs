@@ -15,7 +15,7 @@ namespace SeriaLogic
 	
 	[NoAutoStaticsCleanup]
 	[Serializable]
-	public class EnumCondition<TEnum> : IConditionParams where TEnum : Enum
+	public partial class EnumCondition<TEnum> : IConditionParams where TEnum : Enum
 	{
 		public TEnum state;
 		public bool isNegated;
@@ -30,7 +30,7 @@ namespace SeriaLogic
 			{
 				string st = enumValues[i].ToString();
 				// Space before capital letters
-				st = System.Text.RegularExpressions.Regex.Replace(st, "(?<!^)([A-Z])", " $1");
+				st = MyRegex().Replace(st, " $1");
 				if (st.Length > 10)
 					st = st[..9] + '.';
 				st = st.Trim();
@@ -42,7 +42,7 @@ namespace SeriaLogic
 		public void Draw(Rect rect)
 		{
 #if UNITY_EDITOR
-			if (GUI.Button(rect.SliceOut(30, Side.Left, true), isNegated ? "not" : "is", GUI.skin.button))
+			if (GUI.Button(rect.SliceOut(30, Side.Left), isNegated ? "not" : "is", GUI.skin.button))
 				isNegated = !isNegated;
 
 			if (_shortStateNames.Length == 0)
@@ -79,13 +79,16 @@ namespace SeriaLogic
 		public float MaxWidth() => 100;
 		public float MinWidth() => 70;
 
-		public bool Evaluate(TEnum state) => EqualityComparer<TEnum>.Default.Equals(state, this.state) != isNegated;
+		public bool Evaluate(TEnum stateEnum) => EqualityComparer<TEnum>.Default.Equals(stateEnum, state) != isNegated;
 		public bool Evaluate(object source) => source switch
 		{
 			IEnumCondition<TEnum> condition => Evaluate(condition.ParameterizedConditionState),
 			IValue<TEnum> value => Evaluate(value.Value),
 			_ => false
 		};
+		
+		[System.Text.RegularExpressions.GeneratedRegex("(?<!^)([A-Z])")]
+		private static partial System.Text.RegularExpressions.Regex MyRegex();
 	}
 
 }

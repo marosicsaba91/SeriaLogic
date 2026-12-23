@@ -13,12 +13,11 @@ namespace SeriaLogic
 	{
 		public bool debugLogChanged;
 
-		TControl _control;
 		T _last;
 
 		public event Action StateChanged;
 
-		protected TControl Control => _control ? _control : _control = GetComponent<TControl>();
+		protected TControl Control => field ? field : field = GetComponent<TControl>();
 
 		public T Value
 		{

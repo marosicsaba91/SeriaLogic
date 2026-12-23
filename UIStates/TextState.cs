@@ -10,18 +10,17 @@ namespace SeriaLogic
 	{
 		public bool debugLogChanged;
 
-		Text _text;
-
 		public event Action StateChanged;
 
-		Text Text => _text ? _text : _text = GetComponent<Text>();
+		Text Text => field ? field : field = GetComponent<Text>();
 
 		public string Value
 		{
 			get => Text.text;
 			set
 			{
-				if (Text.text != value) SetValueWithForcedInvoke(value);
+				if (Text.text != value)
+					SetValueWithForcedInvoke(value);
 			}
 		}
 

@@ -8,13 +8,13 @@ namespace SeriaLogic
 	public class SliderBinding : MonoBehaviour
 	{
 		[SerializeField] UniRef<IValue<float>> state;
-		Slider slider;
+		Slider _slider;
 
 		void Awake()
 		{
-			slider = GetComponent<Slider>();
-			state.Interface.Value = slider.value;
-			slider.onValueChanged.AddListener(v => state.Interface.Value = v);
+			_slider = GetComponent<Slider>();
+			state.Interface.Value = _slider.value;
+			_slider.onValueChanged.AddListener(v => state.Interface.Value = v);
 			state.Interface.StateChanged += Show;
 		}
 
@@ -23,6 +23,6 @@ namespace SeriaLogic
 			if (state.HasValue()) state.Interface.StateChanged -= Show;
 		}
 
-		void Show() => slider.SetValueWithoutNotify(state.Interface.Value);
+		void Show() => _slider.SetValueWithoutNotify(state.Interface.Value);
 	}
 }

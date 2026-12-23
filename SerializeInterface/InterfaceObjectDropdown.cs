@@ -7,7 +7,6 @@ using Unity.Scripting.LifecycleManagement;
 using UnityEditor;
 using UnityEditor.IMGUI.Controls;
 using UnityEngine;
-using UnityEngine.Assemblies;
 using Object = UnityEngine.Object;
 
 namespace SeriaLogic.Editor
@@ -18,11 +17,8 @@ namespace SeriaLogic.Editor
 		static readonly Dictionary<Type, List<Type>> _componentTypesCache = new();
 		static readonly Dictionary<Type, List<Type>> _scriptableTypesCache = new();
 
-		static Texture2D _monoBehaviourIcon;
-		static Texture2D _scriptableObjectIcon;
-
-		static Texture2D MonoBehaviourIcon => _monoBehaviourIcon = _monoBehaviourIcon != null ? _monoBehaviourIcon : EditorGUIUtility.IconContent("cs Script Icon").image as Texture2D;
-		static Texture2D ScriptableObjectIcon => _scriptableObjectIcon = _scriptableObjectIcon != null ? _scriptableObjectIcon : EditorGUIUtility.IconContent("ScriptableObject Icon").image as Texture2D;
+		static Texture2D MonoBehaviourIcon => field = field != null ? field : EditorGUIUtility.IconContent("cs Script Icon").image as Texture2D;
+		static Texture2D ScriptableObjectIcon => field = field != null ? field : EditorGUIUtility.IconContent("ScriptableObject Icon").image as Texture2D;
 
 		readonly Type _interfaceType;
 		readonly ObjectType _objectType;
@@ -33,7 +29,7 @@ namespace SeriaLogic.Editor
 			_interfaceType = interfaceType;
 			_objectType = objectType;
 			_targetProperty = targetProperty;
-			minimumSize = new(260, 320);
+			minimumSize = new Vector2(260, 320);
 		}
 
 		protected override AdvancedDropdownItem BuildRoot()
@@ -41,7 +37,7 @@ namespace SeriaLogic.Editor
 			AdvancedDropdownItem root = new($"Select {_interfaceType.NiceTypeName()}");
 
 			// Get all candidates based on objectType filter
-			List<Object> allCandidates = new();
+			List<Object> allCandidates = [];
 
 			if (_objectType is ObjectType.MonoBehaviour or ObjectType.Any)
 				allCandidates.AddRange(GetComponentCandidates(_interfaceType));
@@ -58,7 +54,7 @@ namespace SeriaLogic.Editor
 			// Group by concrete type
 			IOrderedEnumerable<IGrouping<Type, Object>> groupedByType = allCandidates
 				.GroupBy(obj => obj.GetType())
-				.OrderBy(g => g.Key.Name);
+				.OrderBy(g => g.Key.Name, StringComparer.Ordinal);
 
 			foreach (IGrouping<Type, Object> typeGroup in groupedByType)
 			{
@@ -68,7 +64,7 @@ namespace SeriaLogic.Editor
 				Texture2D categoryIcon = typeof(MonoBehaviour).IsAssignableFrom(concreteType) ? MonoBehaviourIcon : ScriptableObjectIcon;
 				AdvancedDropdownItem typeGroupItem = new(groupName) { icon = categoryIcon };
 
-				foreach (Object obj in typeGroup.OrderBy(o => o.name))
+				foreach (Object obj in typeGroup.OrderBy(o => o.name, StringComparer.Ordinal))
 				{
 					string itemName = obj is Component component
 						? component.gameObject.name
@@ -150,18 +146,22 @@ namespace SeriaLogic.Editor
 			// Support for generic interface definitions (e.g., IParameterizedCondition<>)
 			if (interfaceType.IsGenericTypeDefinition)
 			{
-				types = TypeCache.GetTypesDerivedFrom(baseType)
-					.Where(type => !type.IsAbstract && !type.IsInterface)
-					.Where(type => type.GetInterfaces().Any(i =>
-						i.IsGenericType && i.GetGenericTypeDefinition() == interfaceType))
-					.ToList();
+				types =
+				[
+					.. TypeCache.GetTypesDerivedFrom(baseType)
+						.Where(type => !type.IsAbstract && !type.IsInterface)
+						.Where(type => type.GetInterfaces().Any(i =>
+							i.IsGenericType && i.GetGenericTypeDefinition() == interfaceType))
+				];
 			}
 			else
 			{
-				types = TypeCache.GetTypesDerivedFrom(baseType)
-					.Where(type => !type.IsAbstract && !type.IsInterface)
-					.Where(type => InterfaceObjectField_Helper.Fits(interfaceType, type))
-					.ToList();
+				types =
+				[
+					.. TypeCache.GetTypesDerivedFrom(baseType)
+						.Where(type => !type.IsAbstract && !type.IsInterface)
+						.Where(type => InterfaceObjectField_Helper.Fits(interfaceType, type))
+				];
 			}
 
 			cache[interfaceType] = types;
