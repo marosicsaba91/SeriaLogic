@@ -19,6 +19,8 @@ namespace SeriaLogic.Editor
 		// These tint the controls, which are bright in the light skin
 		static Color ErrorRed => EditorGUIUtility.isProSkin ? new(1f, 0.5f, 0.47f) : new(1f, 0.7f, 0.67f);
 		static Color EvaluatedGreen => EditorGUIUtility.isProSkin ? new(0.55f, 0.95f, 0.65f) : new(0.68f, 0.93f, 0.72f);
+		static Color ConstantYellow => EditorGUIUtility.isProSkin ? new(1f, 0.88f, 0.5f) : new(1f, 0.94f, 0.68f);
+		static Color HoveredBlue => EditorGUIUtility.isProSkin ? new(0.5f, 0.75f, 1f) : new(0.7f, 0.85f, 1f);
 
 		const float _singleLineHeight = 18f;
 		const float _verticalSpacing = 1;
@@ -51,6 +53,11 @@ namespace SeriaLogic.Editor
 		int _startBracketIndex;
 		int _endBracketIndex;
 
+		readonly List<int> _pairs = new(); // The index of the start bracket for every end bracket, or -1
+		int _mouseOverBracket; // A start bracket and its pair have the index of the start bracket
+		int _hoveredBracket = -1; // From the last repaint, as the pair can be drawn before the one under the mouse
+		string _hoveredPath; // The elements of an array have the same drawer
+
 		static GUIStyle CenteredLabelStyle =>
 			field ??= new(EditorStyles.label) { alignment = TextAnchor.MiddleCenter };
 
@@ -70,6 +77,8 @@ namespace SeriaLogic.Editor
 			_sourceProperty = property.Copy();
 			_startBracketIndex = 0;
 			_endBracketIndex = 0;
+			_mouseOverBracket = -1;
+			FindPairs();
 			EditorGUI.BeginProperty(position, label, property);
 
 			_itemsProperty = property.FindPropertyRelative(nameof(ExpressionSource.items));
@@ -119,6 +128,14 @@ namespace SeriaLogic.Editor
 			}
 
 			EditorGUI.EndProperty();
+
+			int hovered = _hoveredPath == property.propertyPath ? _hoveredBracket : -1;
+			if (Event.current.type == EventType.Repaint && _mouseOverBracket != hovered)
+			{
+				_hoveredBracket = _mouseOverBracket;
+				_hoveredPath = property.propertyPath;
+				HandleUtility.Repaint();
+			}
 
 			if (_clearData)
 			{
@@ -296,6 +313,7 @@ namespace SeriaLogic.Editor
 				{
 					Rect bracketRect = startBracketRect.SliceOut(GetBracketWidth(startLabels[i]), _spacing, Side.Left);
 					if (_check.StartBrackets.Contains(_startBracketIndex)) GUI.color = ErrorRed;
+					if (IsHovered(bracketRect, _startBracketIndex)) GUI.color = HoveredBlue;
 					if (IsRightClicked(bracketRect))
 						ShowBracketMenu(element, i);
 					else if (GUI.Button(bracketRect, GUIContent.none))
@@ -323,6 +341,7 @@ namespace SeriaLogic.Editor
 
 					if (!isRemoveButton || tooManyEndBrackets)
 						GUI.color = ErrorRed;
+					if (isRemoveButton && IsHovered(bracketRect, _pairs[_endBracketIndex])) GUI.color = HoveredBlue;
 
 					if (GUI.Button(bracketRect, GUIContent.none))
 					{
@@ -332,10 +351,9 @@ namespace SeriaLogic.Editor
 						_clearData = true;
 					}
 
+					if (isRemoveButton)
+						GUI.Label(bracketRect, new GUIContent(")", null, GetResult(_source.endBracketResults, _endBracketIndex++)), CenteredLabelStyle);
 					GUI.color = originalColor;
-
-					if (!isRemoveButton) continue;
-					GUI.Label(bracketRect, new GUIContent(")", null, GetResult(_source.endBracketResults, _endBracketIndex++)), CenteredLabelStyle);
 				}
 			}
 
@@ -371,6 +389,7 @@ namespace SeriaLogic.Editor
 			}
 			else if (!hasProvider)
 			{
+				if (!isError) GUI.color = ConstantYellow;
 				if (DrawConstant(settingsRect, _source.items[index], constantProp))
 				{
 					_clearData = true;
@@ -640,6 +659,25 @@ namespace SeriaLogic.Editor
 
 		/// <summary>The tooltip of a bracket.</summary>
 		static string GetResult(List<ExpressionValue> results, int bracket) => bracket < results.Count ? results[bracket].ToString() : "";
+
+		void FindPairs()
+		{
+			_pairs.Clear();
+			Stack<int> open = new();
+			int startIndex = 0;
+			foreach (ExpressionRow row in _source.items)
+			{
+				for (int b = 0; b < row.startBrackets; b++) open.Push(startIndex++);
+				for (int b = 0; b < row.endBrackets; b++) _pairs.Add(open.TryPop(out int start) ? start : -1);
+			}
+		}
+
+		/// <summary>Whether the mouse is over the bracket or its pair.</summary>
+		bool IsHovered(Rect rect, int startBracket)
+		{
+			if (rect.Contains(Event.current.mousePosition)) _mouseOverBracket = startBracket;
+			return startBracket >= 0 && startBracket == _hoveredBracket && _hoveredPath == _sourceProperty.propertyPath;
+		}
 
 		static float GetBracketWidth(string label) =>
 			label.Length == 1 ? _buttonWidth : CenteredLabelStyle.CalcSize(new(label)).x + 4;
