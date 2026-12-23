@@ -52,7 +52,7 @@ public abstract class ExpressionSource
 	public virtual void ClearEvaluationData()
 	{
 		foreach (ExpressionRow item in items)
-			item.LastResult = default;
+			item.LastResult = item.LastObjectValue = default;
 		startBracketResults.Clear();
 		endBracketResults.Clear();
 		LastResult = default;
@@ -166,7 +166,13 @@ public abstract class ExpressionSource
 		{
 			ExpressionRow row = items[index];
 			ExpressionValue value = check == null ? row.Evaluate() : row.Sample();
-			if (check == null) row.LastResult = value;
+			if (check == null)
+			{
+				row.LastResult = value;
+#if UNITY_EDITOR
+				row.LastObjectValue = row.conditionProvider == null ? default : Editor.ExpressionConversions.ReadValue(row.conditionProvider, row.type);
+#endif
+			}
 			else if (!value.IsValid) check.MarkRows(index, index);
 			return value;
 		}

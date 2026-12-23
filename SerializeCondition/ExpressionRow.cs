@@ -51,6 +51,8 @@ public class ExpressionRow
 	[NonSerialized] Type _resolvedEnumType;
 
 	public ExpressionValue LastResult { get; internal set; }
+	/// <summary>What the object had at the last evaluation, before any conversion. Only set in the editor.</summary>
+	internal ExpressionValue LastObjectValue { get; set; }
 
 	public ExpressionFunction GetStartFunction(int bracket) => bracket < startFunctions.Length ? startFunctions[bracket] : ExpressionFunction.None;
 

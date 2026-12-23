@@ -19,6 +19,7 @@ static class ExpressionConversions
 
 	static readonly Dictionary<Type, Dictionary<ResultType, Type>> _cache = new();
 	static readonly Dictionary<Type, ResultType[]> _typesCache = new();
+	static readonly Dictionary<Type, Dictionary<ResultType, Func<object, ExpressionValue>>> _readersCache = new();
 
 	/// <summary>The types an object can give. The ones it has without a conversion are the first.</summary>
 	public static ResultType[] GetTypes(Type source)
@@ -36,6 +37,28 @@ static class ExpressionConversions
 	/// <param name="conversion">The IExpressionConversion to create, or null if the value is used, cast at most.</param>
 	/// <returns>Whether the object can give the type.</returns>
 	public static bool TryGet(Type source, ResultType type, out Type conversion) => GetConversions(source).TryGetValue(type, out conversion);
+
+	/// <summary>The object's own value without a conversion, of the given type if it has more. Invalid if it has none.</summary>
+	public static ExpressionValue ReadValue(object source, ResultType type)
+	{
+		if (!_readersCache.TryGetValue(source.GetType(), out Dictionary<ResultType, Func<object, ExpressionValue>> readers))
+		{
+			readers = new();
+			foreach (Type value in PrimaryValueTypes(source.GetType()))
+				readers.TryAdd(ToResultType(value), CreateReader(value));
+			_readersCache[source.GetType()] = readers;
+		}
+		if (readers.Count == 0) return default;
+		return readers.TryGetValue(type, out Func<object, ExpressionValue> read) ? read(source) : readers.Values.First()(source);
+	}
+
+	static Func<object, ExpressionValue> CreateReader(Type value)
+	{
+		if (value == typeof(bool)) return source => ((IValue<bool>)source).Value;
+		if (value == typeof(int)) return source => ((IValue<int>)source).Value;
+		if (value == typeof(float)) return source => ((IValue<float>)source).Value;
+		return ((IExpressionConversion)Activator.CreateInstance(typeof(EnumValue<>).MakeGenericType(value))).Evaluate;
+	}
 
 	public static string GetEnumName(Type enumType) => $"{enumType.FullName}, {enumType.Assembly.GetName().Name}";
 

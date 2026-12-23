@@ -16,9 +16,9 @@ namespace SeriaLogic.Editor
 	[CustomPropertyDrawer(typeof(FloatSource))]
 	class ExpressionSourceDrawer : PropertyDrawer
 	{
-		static readonly Color _errorRed = new(1f, 0.3f, 0.3f);
-		static readonly Color _trueGreen = new(0.45f, 0.9f, 0.4f);
-		static readonly Color _falseYellow = new(1f, 0.85f, 0.3f);
+		// These tint the controls, which are bright in the light skin
+		static Color ErrorRed => EditorGUIUtility.isProSkin ? new(1f, 0.5f, 0.47f) : new(1f, 0.7f, 0.67f);
+		static Color EvaluatedGreen => EditorGUIUtility.isProSkin ? new(0.55f, 0.95f, 0.65f) : new(0.68f, 0.93f, 0.72f);
 
 		const float _singleLineHeight = 18f;
 		const float _verticalSpacing = 1;
@@ -29,9 +29,7 @@ namespace SeriaLogic.Editor
 		const float _addButtonWidth = 18f;
 		const float _constantMinWidth = 70f;
 		const float _constantMaxWidth = 100f;
-		const float _markWidth = 14f;
 		const float _statusWidth = 200f;
-		const string _checkMark = "✔";
 
 		// In the order of Operator. The menu has a U+2215 and a U+FF06, as it could take the usual ones for commands.
 		static readonly string[] _operatorLabels = ["|", "&", "+", "-", "×", "/", "%", "^", "=", "≠", ">", "<", "≥", "≤", ",", "?", ":"];
@@ -88,7 +86,7 @@ namespace SeriaLogic.Editor
 			if (_itemsProperty.arraySize == 1)
 			{
 				Rect addButtonRect = position.SliceOut(_addButtonWidth, _spacing, Side.Right);
-				Rect evaluateButtonRect = position.SliceOut(_source.ValueType == ResultType.Bool ? 24 : 50, _spacing, Side.Right);
+				Rect evaluateButtonRect = position.SliceOut(_source.LastResult.IsValid ? 50 : 24, _spacing, Side.Right);
 				Rect elementRect = position;
 				DrawEvaluateButton(evaluateButtonRect, thin: true);
 				DrawElement(elementRect, 0, false, false);
@@ -277,16 +275,7 @@ namespace SeriaLogic.Editor
 				// Check if there are too many end brackets (more end than start)
 				bool tooManyEndBrackets = overallSurplus < 0;
 
-				// A calculated bracket has its check mark next to it
-				float[] endWidths = new float[currentItemEndBracketCount];
-				float endBracketsWidth = canAddEndBracket ? _indentSize : 0;
-				for (int i = 0; i < endWidths.Length; i++)
-				{
-					int bracket = _endBracketIndex + i;
-					bool isCalculated = bracket < _source.endBracketResults.Count && _source.endBracketResults[bracket].IsValid;
-					endWidths[i] = _indentSize + (isCalculated ? _markWidth : 0);
-					endBracketsWidth += endWidths[i];
-				}
+				int endButtonCount = currentItemEndBracketCount + (canAddEndBracket ? 1 : 0);
 
 				rect.SliceOut(_indentSize * indent, Side.Left, addSpace: false);
 				Rect startBracketRect = rect.SliceOut(startBracketsWidth, Side.Left, addSpace: false);
@@ -306,7 +295,7 @@ namespace SeriaLogic.Editor
 				for (int i = 0; i < startLabels.Length; i++)
 				{
 					Rect bracketRect = startBracketRect.SliceOut(GetBracketWidth(startLabels[i]), _spacing, Side.Left);
-					if (_check.StartBrackets.Contains(_startBracketIndex++)) GUI.color = _errorRed;
+					if (_check.StartBrackets.Contains(_startBracketIndex)) GUI.color = ErrorRed;
 					if (IsRightClicked(bracketRect))
 						ShowBracketMenu(element, i);
 					else if (GUI.Button(bracketRect, GUIContent.none))
@@ -315,18 +304,17 @@ namespace SeriaLogic.Editor
 						_clearData = true;
 					}
 
-					GUI.Label(bracketRect, startLabels[i], CenteredLabelStyle);
+					GUI.Label(bracketRect, new GUIContent(startLabels[i], null, GetResult(_source.startBracketResults, _startBracketIndex++)), CenteredLabelStyle);
 					GUI.color = originalColor;
 				}
 
 				Rect operationRect = isOnlyItem ? default : rect.SliceOut(_buttonWidth, _spacing, Side.Right);
-				Rect endBracketRect = rect.SliceOut(endBracketsWidth, Side.Right, addSpace: false);
+				Rect endBracketRect = rect.SliceOut(endButtonCount * _indentSize, Side.Right, addSpace: false);
 
 				if (!isLast) DrawOperator(index, operationRect, operationProp);
 
 				// Draw end bracket buttons
 				// Always show remove buttons if there are any end brackets, add button only if conditions are met
-				int endButtonCount = currentItemEndBracketCount + (canAddEndBracket ? 1 : 0);
 				for (int i = 0; i < endButtonCount; i++)
 				{
 					endBracketRect.xMin += _spacing;
@@ -334,7 +322,7 @@ namespace SeriaLogic.Editor
 					bool isRemoveButton = i != currentItemEndBracketCount;
 
 					if (!isRemoveButton || tooManyEndBrackets)
-						GUI.color = _errorRed;
+						GUI.color = ErrorRed;
 
 					if (GUI.Button(bracketRect, GUIContent.none))
 					{
@@ -347,19 +335,12 @@ namespace SeriaLogic.Editor
 					GUI.color = originalColor;
 
 					if (!isRemoveButton) continue;
-					GUI.Label(bracketRect, ")", CenteredLabelStyle);
-					if (endWidths[i] > _indentSize)
-						DrawCheckMark(endBracketRect.SliceOut(_markWidth, Side.Left, addSpace: false), _source.endBracketResults[_endBracketIndex]);
-					_endBracketIndex++;
+					GUI.Label(bracketRect, new GUIContent(")", null, GetResult(_source.endBracketResults, _endBracketIndex++)), CenteredLabelStyle);
 				}
 			}
 
 			if (!hasProvider && typeProp.intValue == (int)ResultType.Enum)
 				_check.ComparedEnums.TryAdd(index, _source.items[index].EnumType);
-
-			ExpressionValue result = _source.items[index].LastResult;
-			if (result.IsValid)
-				DrawCheckMark(rect.SliceOut(_markWidth, _spacing, Side.Right), result);
 
 			bool isError = _check.Rows.Contains(index);
 			if (hasProvider && !_clearData)
@@ -368,13 +349,17 @@ namespace SeriaLogic.Editor
 			DrawTypeButton(rect.SliceOut(_buttonWidth, _spacing, Side.Left), index, element);
 
 			object conversion = paramDataProp.managedReferenceValue;
+			float valueWidth = Mathf.Clamp(rect.width * 0.25f, _constantMinWidth, _constantMaxWidth);
 			Rect settingsRect = !hasProvider
-				? rect.SliceOut(Mathf.Clamp(rect.width * 0.25f, _constantMinWidth, _constantMaxWidth), _spacing, Side.Right)
+				? rect.SliceOut(valueWidth, _spacing, Side.Right)
 				: HasSettings(conversion)
 					? rect.TrySliceOutInlineRect(conversion, SideX.Right, 0.25f, _spacing)
 					: default;
 
-			if (isError) GUI.color = _errorRed;
+			if (hasProvider && _source.LastResult.IsValid)
+				DrawObjectValue(rect.SliceOut(valueWidth, _spacing, Side.Right), _source.items[index]);
+
+			if (isError) GUI.color = ErrorRed;
 			EditorGUI.BeginChangeCheck();
 			InterfaceObjectField_Helper.DrawObjectFieldWithDropdown(rect, providerProp, typeof(IExpressionItem), ObjectType.Any,
 				FromMenu(() => Link(element, index)));
@@ -413,7 +398,9 @@ namespace SeriaLogic.Editor
 		{
 			ExpressionRow row = _source.items[index];
 			bool isNegated = row.conditionProvider != null && row.parameterizedData is ConditionParams_Bool { isNegated: true };
-			GUIContent label = new((isNegated ? "!" : "") + _typeLabels[(int)row.type], null, isNegated ? "Not Bool" : row.type.ToString());
+			string tooltip = isNegated ? "Not Bool" : row.type.ToString();
+			if (row.LastResult.IsValid) tooltip += $": {row.LastResult}";
+			GUIContent label = new((isNegated ? "!" : "") + _typeLabels[(int)row.type], null, tooltip);
 			if (!GUI.Button(rect, label, NarrowButtonStyle)) return;
 
 			GenericMenu menu = new();
@@ -549,7 +536,7 @@ namespace SeriaLogic.Editor
 			ExpressionFunction function = GetFunctionAround(index);
 
 			Color originalColor = GUI.color;
-			if (!CanUse((Operator)current, function)) GUI.color = _errorRed;
+			if (!CanUse((Operator)current, function)) GUI.color = ErrorRed;
 			if (GUI.Button(rect, new GUIContent(_operatorLabels[current], null, _operatorNames[current]), NarrowButtonStyle))
 			{
 				GenericMenu menu = new();
@@ -641,16 +628,18 @@ namespace SeriaLogic.Editor
 
 		// Results -------------
 
-		static Color GetResultColor(ExpressionValue result, Color defaultColor) =>
-			!result.IsBool ? defaultColor : result.IsTrue ? _trueGreen : _falseYellow;
-
-		static void DrawCheckMark(Rect rect, ExpressionValue result)
+		/// <summary>The object's own value, or the result of the row if it has none.</summary>
+		static void DrawObjectValue(Rect rect, ExpressionRow row)
 		{
 			Color originalColor = GUI.color;
-			GUI.color = GetResultColor(result, originalColor);
-			GUI.Label(rect, new GUIContent(_checkMark, null, result.ToString()), CenteredLabelStyle);
+			GUI.color = EvaluatedGreen;
+			string value = (row.LastObjectValue.IsValid ? row.LastObjectValue : row.LastResult).ToString();
+			GUI.Label(rect, new GUIContent(value, null, value), EditorStyles.textField); // A real field would take the focus from the ones after it
 			GUI.color = originalColor;
 		}
+
+		/// <summary>The tooltip of a bracket.</summary>
+		static string GetResult(List<ExpressionValue> results, int bracket) => bracket < results.Count ? results[bracket].ToString() : "";
 
 		static float GetBracketWidth(string label) =>
 			label.Length == 1 ? _buttonWidth : CenteredLabelStyle.CalcSize(new(label)).x + 4;
@@ -731,13 +720,15 @@ namespace SeriaLogic.Editor
 
 			if (!thin) rect.height -= 1;
 			ExpressionValue result = _source.LastResult;
-			bool hasError = !thin && _check.Rows.Count > 0;
 			GUIContent content = !thin
 				? GetStatus()
 				: !result.IsValid
 					? new("▶︎", null, "Click to evaluate.")
-					: new(result.IsBool ? _checkMark : $"= {_source.FormatValue()}", null, $"{_source.FormatValue()}\nClick to remove the result.");
-			GUI.color = hasError ? _errorRed : GetResultColor(result, originalColor);
+					: new($"= {_source.FormatValue()}", null, $"{_source.FormatValue()}\nClick to remove the result.");
+			if (_check.Rows.Count == 0)
+				GUI.color = result.IsValid ? EvaluatedGreen : originalColor;
+			else if (!thin)
+				GUI.color = ErrorRed;
 
 			if (GUI.Button(rect, content, thin ? EditorStyles.miniButton : SmallButtonsStyle))
 			{
@@ -760,7 +751,7 @@ namespace SeriaLogic.Editor
 			if (_check.HasWrongResultType) return new($"✖ {type} Incorrect Result Type", null, $"The result of the expression can't be used as {type}.");
 			if (_check.Rows.Count > 0) return new($"✖ {type} Incorrect Expression", null, "The types of the red rows don't fit.");
 			return _source.LastResult.IsValid
-				? new($"{_checkMark} {type} Evaluated: {_source.FormatValue()}", null, "Click to remove the result.")
+				? new($"✔ {type} Evaluated: {_source.FormatValue()}", null, "Click to remove the result.")
 				: new($"▶︎ {type} Not Evaluated", null, "Click to evaluate.");
 		}
 
