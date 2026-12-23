@@ -7,4 +7,5 @@ namespace SeriaLogic
 	{
 		public override string ToNiceString() => Value ? "True" : "False";
 	}
-}
+}    
+
