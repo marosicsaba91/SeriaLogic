@@ -24,13 +24,13 @@ namespace SeriaLogic.Editor
 		const float _verticalSpacing = 1;
 		const float _spacing = IExpressionParams.Spacing;
 
-		const float _buttonWidth = 16f; // Of operators and brackets
+		const float _buttonWidth = 20f; // Of types, operators and brackets
 		const float _indentSize = _buttonWidth + _spacing;
 		const float _addButtonWidth = 18f;
 		const float _constantMinWidth = 70f;
 		const float _constantMaxWidth = 100f;
-		const float _typeButtonWidth = 20f;
 		const float _markWidth = 14f;
+		const float _statusWidth = 200f;
 		const string _checkMark = "✔";
 
 		// In the order of Operator. The menu has a U+2215 and a U+FF06, as it could take the usual ones for commands.
@@ -77,6 +77,8 @@ namespace SeriaLogic.Editor
 			_itemsProperty = property.FindPropertyRelative(nameof(ExpressionSource.items));
 			EnsureAtLeastOneItem();
 			_check = _source.Check();
+			for (int i = 0; i < _source.items.Length; i++)
+				if (!IsUsable(_source.items[i].conditionProvider)) _check.Rows.Add(i);
 
 			if (label != null && label != GUIContent.none && !string.IsNullOrEmpty(label.text) &&
 				_itemsProperty.arraySize <= 1)
@@ -101,8 +103,7 @@ namespace SeriaLogic.Editor
 
 				// Draw summary and evaluate button on the top row
 
-				Rect evaluateButtonRect =
-					headerRect.SliceOut(120, _spacing, Side.Right); // Skip space for add button to keep it aligned
+				Rect evaluateButtonRect = headerRect.SliceOut(Mathf.Min(_statusWidth, headerRect.width), _spacing, Side.Right);
 				DrawEvaluateButton(evaluateButtonRect, thin: false);
 				EditorGUI.LabelField(headerRect, $"{_itemsProperty.arraySize} rows");
 
@@ -362,9 +363,9 @@ namespace SeriaLogic.Editor
 
 			bool isError = _check.Rows.Contains(index);
 			if (hasProvider && !_clearData)
-				isError |= !SyncConversion(element);
+				SyncConversion(element);
 
-			DrawTypeButton(rect.SliceOut(_typeButtonWidth, _spacing, Side.Left), index, element);
+			DrawTypeButton(rect.SliceOut(_buttonWidth, _spacing, Side.Left), index, element);
 
 			object conversion = paramDataProp.managedReferenceValue;
 			Rect settingsRect = !hasProvider
@@ -495,23 +496,23 @@ namespace SeriaLogic.Editor
 		}
 
 		/// <summary>Gives a row the conversion its object and type need, if it has another one.</summary>
-		/// <returns>Whether the object can be used.</returns>
-		static bool SyncConversion(SerializedProperty element)
+		static void SyncConversion(SerializedProperty element)
 		{
 			Type source = element.FindPropertyRelative(nameof(ExpressionRow.conditionProvider)).objectReferenceValue.GetType();
 			ResultType[] types = ExpressionConversions.GetTypes(source);
-			if (types.Length == 0) return false;
+			if (types.Length == 0) return;
 
 			ResultType type = (ResultType)element.FindPropertyRelative(nameof(ExpressionRow.type)).intValue;
 			if (Array.IndexOf(types, type) < 0) type = types[0];
 			ExpressionConversions.TryGet(source, type, out Type conversion);
 			if (type == (ResultType)element.FindPropertyRelative(nameof(ExpressionRow.type)).intValue &&
-				element.FindPropertyRelative(nameof(ExpressionRow.parameterizedData)).managedReferenceValue?.GetType() == conversion) return true;
+				element.FindPropertyRelative(nameof(ExpressionRow.parameterizedData)).managedReferenceValue?.GetType() == conversion) return;
 
 			SetType(element, source, type, false);
 			ApplyAndMarkDirty(element.serializedObject);
-			return true;
 		}
+
+		static bool IsUsable(Object provider) => provider == null || ExpressionConversions.GetTypes(provider.GetType()).Length > 0;
 
 		// Constant -------------
 
@@ -730,10 +731,13 @@ namespace SeriaLogic.Editor
 
 			if (!thin) rect.height -= 1;
 			ExpressionValue result = _source.LastResult;
-			GUIContent content = !result.IsValid
-				? new(thin ? "▶︎" : "▶︎ Not evaluated", null, "Click to evaluate.")
-				: new(result.IsBool ? thin ? _checkMark : $"{_checkMark} {result}" : $"= {_source.FormatValue()}", null, $"{_source.FormatValue()}\nClick to remove the result.");
-			GUI.color = GetResultColor(result, originalColor);
+			bool hasError = !thin && _check.Rows.Count > 0;
+			GUIContent content = !thin
+				? GetStatus()
+				: !result.IsValid
+					? new("▶︎", null, "Click to evaluate.")
+					: new(result.IsBool ? _checkMark : $"= {_source.FormatValue()}", null, $"{_source.FormatValue()}\nClick to remove the result.");
+			GUI.color = hasError ? _errorRed : GetResultColor(result, originalColor);
 
 			if (GUI.Button(rect, content, thin ? EditorStyles.miniButton : SmallButtonsStyle))
 			{
@@ -747,6 +751,17 @@ namespace SeriaLogic.Editor
 
 			// Restore color
 			GUI.color = originalColor;
+		}
+
+		/// <summary>The same for every type of source.</summary>
+		GUIContent GetStatus()
+		{
+			ResultType type = _source.ValueType;
+			if (_check.HasWrongResultType) return new($"✖ {type} Incorrect Result Type", null, $"The result of the expression can't be used as {type}.");
+			if (_check.Rows.Count > 0) return new($"✖ {type} Incorrect Expression", null, "The types of the red rows don't fit.");
+			return _source.LastResult.IsValid
+				? new($"{_checkMark} {type} Evaluated: {_source.FormatValue()}", null, "Click to remove the result.")
+				: new($"▶︎ {type} Not Evaluated", null, "Click to evaluate.");
 		}
 
 		void EnsureAtLeastOneItem()

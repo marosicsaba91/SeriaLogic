@@ -37,7 +37,11 @@ public abstract class ExpressionSource
 	{
 		ExpressionCheck check = new();
 		ExpressionValue result = Calculate(check);
-		if (result.IsValid && !IsAccepted(result)) check.MarkRows(0, items.Length - 1);
+		if (result.IsValid && !IsAccepted(result))
+		{
+			check.HasWrongResultType = true;
+			check.MarkRows(0, items.Length - 1);
+		}
 		return check;
 	}
 
@@ -270,6 +274,8 @@ class ExpressionCheck
 {
 	public readonly HashSet<int> Rows = new();
 	public readonly HashSet<int> StartBrackets = new();
+	/// <summary>The expression is correct, but the source can't take its result.</summary>
+	public bool HasWrongResultType;
 	/// <summary>The enum type on the other side of the == or != of a row.</summary>
 	public readonly Dictionary<int, Type> ComparedEnums = new();
 
