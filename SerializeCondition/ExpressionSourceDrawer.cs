@@ -385,7 +385,7 @@ namespace SeriaLogic.Editor
 					? rect.TrySliceOutInlineRect(conversion, SideX.Right, 0.25f, _spacing)
 					: default;
 
-			if (hasProvider && _source.LastResult.IsValid)
+			if (hasProvider && !isOnlyItem && _source.LastResult.IsValid)
 				DrawObjectValue(rect.SliceOut(valueWidth, _spacing, Side.Right), _source.items[index]);
 
 			if (isError) GUI.color = ErrorRed;
