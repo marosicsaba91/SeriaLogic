@@ -220,6 +220,7 @@ namespace SeriaLogic.Editor
 				onRemoveCallback = list =>
 				{
 					ReorderableList.defaultBehaviours.DoRemoveButton(list);
+					if (list.serializedProperty.arraySize == 1) CleanBrackets(list.serializedProperty.GetArrayElementAtIndex(0));
 					_clearData = true;
 					list.serializedProperty.serializedObject.ApplyModifiedProperties();
 				},
@@ -307,8 +308,13 @@ namespace SeriaLogic.Editor
 					ShowBracketMenu(element, -1);
 				else if (GUI.Button(addBracketRect, GUIContent.none))
 				{
-					AddStartBracket(element); // No maximum
-					_clearData = true;
+					if (isOnlyItem)
+						ShowBracketMenu(element, -1);
+					else
+					{
+						AddStartBracket(element); // No maximum
+						_clearData = true;
+					}
 				}
 
 				for (int i = 0; i < startLabels.Length; i++)
@@ -321,6 +327,7 @@ namespace SeriaLogic.Editor
 					else if (GUI.Button(bracketRect, GUIContent.none))
 					{
 						RemoveStartBracket(element, i);
+						if (isOnlyItem) endBracketsProp.intValue = Mathf.Max(0, currentItemEndBracketCount - 1);
 						_clearData = true;
 					}
 
@@ -350,6 +357,8 @@ namespace SeriaLogic.Editor
 						endBracketsProp.intValue = !isRemoveButton
 							? Mathf.Min(currentItemEndBracketCount + 1, maxEndBrackets)
 							: Mathf.Max(0, currentItemEndBracketCount - 1);
+						if (isOnlyItem && isRemoveButton && _pairs[_endBracketIndex] >= 0)
+							RemoveStartBracket(element, _pairs[_endBracketIndex]);
 						_clearData = true;
 					}
 
@@ -600,14 +609,20 @@ namespace SeriaLogic.Editor
 		void ShowBracketMenu(SerializedProperty element, int bracket)
 		{
 			string current = bracket < 0 ? null : GetBracketLabel(element, bracket);
+			bool isOnlyItem = _itemsProperty.arraySize == 1;
 			GenericMenu menu = new();
 			foreach (ExpressionFunction function in EnumMetadata<ExpressionFunction>.values)
 			{
-				if (function is ExpressionFunction.Abs or ExpressionFunction.Min or ExpressionFunction.Not) menu.AddSeparator("");
+				if (isOnlyItem && function == ExpressionFunction.None) continue;
+				if (menu.GetItemCount() > 0 && function is ExpressionFunction.Abs or ExpressionFunction.Min or ExpressionFunction.Not) menu.AddSeparator("");
 				string label = GetLabel(function);
 				menu.AddItem(new(label), label == current, new(FromMenu(() =>
 				{
-					if (bracket < 0) AddStartBracket(element);
+					if (bracket < 0)
+					{
+						AddStartBracket(element);
+						if (isOnlyItem) element.FindPropertyRelative(nameof(ExpressionRow.endBrackets)).intValue++;
+					}
 					MatchStartBrackets(element).GetArrayElementAtIndex(Mathf.Max(0, bracket)).intValue = (int)function;
 				})));
 			}
@@ -621,6 +636,15 @@ namespace SeriaLogic.Editor
 			element.FindPropertyRelative(nameof(ExpressionRow.startBrackets)).intValue++;
 			functions.InsertArrayElementAtIndex(0);
 			functions.GetArrayElementAtIndex(0).intValue = (int)ExpressionFunction.None;
+		}
+
+		/// <summary>Leaves only the functions on a single row, all closed.</summary>
+		static void CleanBrackets(SerializedProperty element)
+		{
+			SerializedProperty functions = MatchStartBrackets(element);
+			for (int i = functions.arraySize - 1; i >= 0; i--)
+				if (functions.GetArrayElementAtIndex(i).intValue == (int)ExpressionFunction.None) RemoveStartBracket(element, i);
+			element.FindPropertyRelative(nameof(ExpressionRow.endBrackets)).intValue = functions.arraySize;
 		}
 
 		static void RemoveStartBracket(SerializedProperty element, int bracket)
@@ -809,7 +833,7 @@ namespace SeriaLogic.Editor
 				? GetStatus()
 				: !result.IsValid
 					? new("▶︎", null, "Click to evaluate.")
-					: new($"= {_source.FormatValue()}", null, $"{_source.FormatValue()}\nClick to remove the result.");
+					: new(_source.FormatValue(), null, $"{_source.FormatValue()}\nClick to remove the result.");
 			if (_check.Rows.Count == 0)
 				GUI.color = result.IsValid ? EvaluatedGreen : originalColor;
 			else if (!thin)
